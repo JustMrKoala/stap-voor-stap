@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stap voor stap</title>
+<style>
+:root{--bg:#fff;--side:#f3f4f1;--ink:#1b201d;--mut:#69736d;--line:#e2e5e0;--hov:#e8ebe6;--bub:#eef1ec;--acc:#0b6e58;--onacc:#fff;--bad:#ad3527;--badbg:#fbecea;--warn:#835600;--code:#f5f6f3;--add:#e3f3ea;--del:#fbe9e6;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#1a1d1b;--side:#131614;--ink:#e6eae7;--mut:#98a29c;--line:#2f3531;--hov:#262b28;--bub:#282e2a;--acc:#5fc9a8;--onacc:#0d1a15;--bad:#f0907f;--badbg:#35211e;--warn:#e5b95c;--code:#131614;--add:#1c3a2d;--del:#42241f;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100dvh;overflow:hidden;display:grid;grid-template:minmax(0,1fr)/264px minmax(0,1fr);background:var(--bg);color:var(--ink);font:15.5px/1.6 "Segoe UI",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;border-radius:8px;padding:7px 10px}button:hover{background:var(--hov)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+#side{background:var(--side);display:flex;flex-direction:column;min-height:0;padding:10px}
+.sbtn{display:flex;gap:10px;align-items:center;width:100%;text-align:left;font-size:14.5px}
+#list{flex:1;overflow:auto;margin:14px 0 8px;min-height:0}#list h2{font-size:12.5px;font-weight:500;color:var(--mut);margin:12px 10px 4px}
+.ci{display:flex;align-items:center;border-radius:8px}.ci:hover,.ci.on{background:var(--hov)}.ci>.o{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px;background:none}.ci .x{padding:6px;opacity:0;color:var(--mut)}.ci:hover .x,.ci .x:focus-visible,.ci.on .x{opacity:1}.ci .x svg{width:15px;height:15px}.ci .x:hover{color:var(--ink)}
+.live{width:8px;height:8px;border-radius:50%;background:var(--acc);margin-left:9px;animation:p 1.2s infinite;flex:none}@keyframes p{50%{opacity:.25}}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+#top{display:flex;align-items:center;gap:8px;padding:9px 16px;min-height:54px}#top select{border:0;background:none;border-radius:8px;padding:7px 8px;font-size:15px;font-weight:600;max-width:min(320px,46vw);cursor:pointer;text-overflow:ellipsis}#top select:hover{background:var(--hov)}#top option{background:var(--bg);font-weight:400}#sp{flex:1}
+#menu{display:none}
+#modes{display:flex;border:1px solid var(--line);border-radius:99px;padding:2px;flex:none}#modes button{border-radius:99px;padding:3px 13px;font-size:14px;color:var(--mut)}#modes button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#procs{position:relative}#procbtn{display:flex;gap:8px;align-items:center;font-size:14px;border:1px solid var(--line)}#procbtn .live{margin:0}
+#feed{flex:1;overflow:auto;min-height:0}.col{max-width:768px;margin:0 auto;padding:0 22px}
+#feed .col{padding-top:14px;padding-bottom:40px}
+#hello{height:100%;display:grid;place-content:center;text-align:center;padding:20px}#hello h1{font-size:27px;font-weight:600;margin:0 0 18px}#hello div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#hello button{border:1px solid var(--line);padding:8px 14px;border-radius:99px;font-size:14.5px;color:var(--mut)}
+.me{background:var(--bub);border-radius:20px;padding:9px 17px;margin:22px 0 22px auto;max-width:78%;width:fit-content;white-space:pre-wrap;overflow-wrap:anywhere}
+.ans{overflow-wrap:anywhere}.ans p{margin:0 0 12px}.ans ul,.ans ol{margin:0 0 12px;padding-left:24px}.ans h3{font-size:17px;margin:16px 0 8px}.ans code{background:var(--bub);border-radius:5px;padding:1px 5px;font:13.5px "Cascadia Mono",Consolas,monospace}.ans pre code{background:none;padding:0}a{color:var(--acc)}
+pre{margin:0;padding:11px 14px;background:var(--code);border-radius:9px;font:13px/1.5 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:440px;overflow:auto}.ans pre{margin:0 0 12px}pre:empty{display:none}
+.work{margin:0 0 14px}.work>summary{cursor:pointer;color:var(--mut);font-size:14.5px;list-style:none;display:flex;gap:9px;align-items:center;width:fit-content;border-radius:8px;padding:3px 6px 3px 0}.work>summary::-webkit-details-marker{display:none}.work>summary:hover{color:var(--ink)}.work>summary svg{width:15px;transition:transform .15s}.work[open]>summary svg{transform:rotate(90deg)}.work.run>summary span{animation:p 1.6s infinite}
+.steps{border-left:2px solid var(--line);margin:10px 0 4px 7px;padding-left:18px;font-size:14.5px}
+.todo{list-style:none;margin:0 0 14px;padding:0}.todo li{display:grid;grid-template-columns:20px 1fr;gap:6px;padding:2px 0}.todo li.sub{margin-left:22px}.todo i{font-style:normal;font-weight:700;color:var(--mut)}.todo small{color:var(--mut);margin-left:6px}.todo .ok i,.todo .busy i{color:var(--acc)}.todo .failed i,.todo .retry i{color:var(--bad)}
+.gen{margin:0 0 13px}.gen>header{display:flex;gap:8px;align-items:center;color:var(--mut);font-size:13px}.gen>header b{color:var(--ink);font-weight:600}.gen>header span{flex:1}.gen>header button{padding:0 7px;font-size:12.5px;color:var(--mut)}
+.th{white-space:pre-wrap;overflow-wrap:anywhere}.th:empty{display:none}.lab{font-size:13px;color:var(--mut);margin-top:3px;overflow-wrap:anywhere}
+.note{margin:0 0 12px;color:var(--mut);overflow-wrap:anywhere;white-space:pre-wrap}.note.bad{color:var(--bad)}.note.warn{color:var(--warn)}.note.ok{color:var(--acc)}.note summary{cursor:pointer}
+.ask{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 14px}.ask pre{margin:9px 0 11px}
+.pri{background:var(--acc);color:var(--onacc);font-weight:600;padding:7px 15px;border-radius:99px}.pri:hover{background:var(--acc);filter:brightness(1.08)}.sec{border:1px solid var(--line);border-radius:99px;padding:6px 14px}
+.err{background:var(--badbg);color:var(--bad);border-radius:12px;padding:12px 16px;margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}.err button{display:block;margin-top:9px;border:1px solid currentColor}
+.file{border:1px solid var(--line);border-radius:12px;margin:0 0 9px;overflow:hidden;font-size:14.5px}.file summary{padding:8px 14px;cursor:pointer;overflow-wrap:anywhere}.file summary small{color:var(--mut);margin-left:6px}.file pre{border-radius:0;padding:8px 0}.file pre span{display:block;padding:0 14px;min-height:1.5em}.add{background:var(--add)}.del{background:var(--del)}
+.hint{color:var(--warn);font-size:14px;margin:0 0 12px}
+#dock{padding-bottom:14px}#form{border:1px solid var(--line);background:var(--bg);border-radius:26px;padding:8px 8px 8px 18px;display:flex;gap:8px;align-items:flex-end;box-shadow:0 2px 12px #0000000f}#form:focus-within{border-color:var(--mut)}
+#req{flex:1;border:0;outline:0;background:none;resize:none;padding:7px 0;max-height:200px;height:39px;line-height:25px}
+#go{width:38px;height:38px;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--ink);color:var(--bg);flex:none}#go:hover{background:var(--ink);filter:none}
+#foot{text-align:center;color:var(--mut);font-size:12.5px;padding-top:7px;min-height:26px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);padding:22px 24px;width:min(500px,94vw);max-height:88vh;overflow:auto}dialog::backdrop{background:#0008}dialog textarea{min-height:120px;resize:vertical}.ph{display:flex;align-items:center}.ph h2{flex:1}.ph button{padding:3px 7px;color:var(--mut)}.ph svg{width:16px}.sub{padding-left:18px}.ci .ic{padding-left:9px;color:var(--mut)}.ci .ic svg{width:16px}#pinfo{justify-content:center;color:var(--mut);max-width:560px}#pinfo p{margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:130px;overflow:hidden;width:100%}#where{font-size:14px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}dialog h2{margin:0 0 16px;font-size:19px}
+label{display:block;font-size:14px;color:var(--mut);margin:0 0 13px}dialog input:not([type=checkbox]),dialog select,dialog textarea{display:block;width:100%;margin-top:4px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 11px}.chk{display:flex;gap:9px;align-items:flex-start;color:var(--ink)}.chk input{margin-top:5px;accent-color:var(--acc)}.row{display:flex;gap:8px;margin-bottom:14px;justify-content:flex-end}.mut{color:var(--mut);font-size:13.5px;margin:0 0 14px}
+.proc{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;font-size:14.5px}.proc code{overflow-wrap:anywhere;font:13px "Cascadia Mono",Consolas,monospace}.proc .row{justify-content:flex-start;margin:9px 0 0;align-items:center}.proc a.sec{text-decoration:none;color:var(--ink)}.proc details{margin-top:8px;color:var(--mut)}
+@media(max-width:760px){body{grid-template-columns:minmax(0,1fr)}#side{position:fixed;inset:0 auto 0 0;width:270px;z-index:5;transform:translateX(-100%);transition:transform .18s}body.nav #side{transform:none;box-shadow:0 0 40px #0007}#menu{display:block}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<nav id="side" aria-label="Chats">
+<button class="sbtn" id="new"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Nieuwe chat</button>
+<div id="list"></div>
+<button class="sbtn" id="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Instellingen</button></nav>
+<main><div id="top"><button id="menu" aria-label="Chats tonen"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+<select id="model" aria-label="Model"></select><div id="modes" role="group" aria-label="Modus"><button type="button" data-m="chat" title="Praten en dingen opzoeken op internet">Chat</button><button type="button" data-m="code" title="Bestanden maken en wijzigen in de map van deze chat">Code</button></div><span id="where"></span><span id="sp"></span><button id="openf" hidden title="Map openen" aria-label="Map van deze chat openen"><svg viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></svg></button><button id="procbtn" hidden><span class="live"></span><span id="proctxt"></span></button></div>
+<div id="feed"><div class="col" id="col" hidden></div><div id="hello"><h1 id="htitle">Waar zullen we mee beginnen?</h1><div id="pinfo" hidden></div><div id="ideas"></div></div></div>
+<div id="dock" class="col" style="width:100%"><form id="form"><textarea id="req" rows="1" aria-label="Bericht" placeholder="Stel een vraag of geef een opdracht"></textarea><button id="go" aria-label="Versturen"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form><div id="foot"></div></div></main>
+
+<dialog id="dset" aria-label="Instellingen"><h2>Instellingen</h2>
+<label>Systeemprompt (geldt voor alle chats)<textarea id="system" maxlength="20000" placeholder="Bijvoorbeeld: antwoord altijd in het Nederlands en schrijf korte code met uitleg."></textarea></label>
+<label>Aanbieder<select id="prov"></select></label>
+<div id="cloud" hidden><label id="urlbox">Adres<input type="text" id="url" placeholder="https://voorbeeld.nl/v1" spellcheck="false"></label>
+<label>API sleutel <span id="src"></span><input type="password" id="key" autocomplete="off" placeholder="Plak je sleutel"></label>
+<label class="chk"><input type="checkbox" id="keep" checked><span>Versleuteld bewaren op deze pc</span></label>
+<div class="row"><button id="delkey" class="sec">Sleutel wissen</button><button id="savekey" class="pri">Sleutel opslaan</button></div>
+<p class="mut" id="warncloud">Je opdracht en inhoud van projectbestanden gaan naar deze aanbieder. Dat kan geld kosten.</p>
+<label>Zelf een modelnaam typen (leeg gebruikt de keuze bovenaan)<input type="text" id="typed" spellcheck="false"></label></div>
+<label>Vaste map voor nieuwe chats zonder project (leeg geeft elke chat een eigen map in projects)<input type="text" id="folder" placeholder="C:\pad\naar\project" spellcheck="false"></label>
+<label>Pogingen per deeltaak bij deze aanbieder (0 is onbeperkt)<input type="number" id="max" min="0" max="999" value="6"></label>
+<label class="chk"><input type="checkbox" id="auto"><span>Commando's uitvoeren zonder te vragen (tot je de pagina herlaadt)</span></label>
+<p class="note bad" id="seterr"></p><div class="row"><button class="pri" id="closeset">Klaar</button></div></dialog>
+<dialog id="dproc" aria-label="Achtergrond"><h2>Draait op de achtergrond</h2><div id="plist"></div><div class="row"><button class="pri" id="closeproc">Sluiten</button></div></dialog>
+<dialog id="dprj" aria-label="Project"><h2 id="prjt">Nieuw project</h2>
+<label>Naam<input type="text" id="pname" maxlength="60"></label>
+<label>Projectinstructies<textarea id="pins" maxlength="20000" style="min-height:170px" placeholder="Wat moet de AI altijd weten of doen in dit project?"></textarea></label>
+<label>Map (leeg maakt een eigen map aan)<input type="text" id="pfolder" spellcheck="false" placeholder="C:\pad\naar\project"></label>
+<p class="note bad" id="prjerr"></p><div class="row"><button class="sec" id="pdel" style="margin-right:auto">Project verwijderen</button><button class="sec" id="pno">Annuleren</button><button class="pri" id="psave">Opslaan</button></div></dialog>
+<dialog id="ddel" aria-label="Verwijderen"><h2 id="delh">Chat verwijderen?</h2><p id="deltxt"></p><p class="mut" id="delsub"></p><div class="row"><button class="sec" id="delno">Annuleren</button><button class="pri" id="delyes">Verwijderen</button></div></dialog>
+<script>
+const T='__TOKEN__',$=i=>document.getElementById(i);
+let projects=[],project='',sysText='';let chat=null,active=null,list=[],procs=[],provs=[],turn=null,gens={},asks={},seq=0,loading=false,queue=[],draft='';
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+const svg=d=>{const x=document.createElement('template');x.innerHTML='<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>';return x.content.firstChild};
+const UP='M12 19V5M5 12l7-7 7 7',SQ='M7 7h10v10H7z',CH='M9 6l6 6-6 6',TR='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',PEN='M4 20h4L19 9l-4-4L4 16z';
+const get=async u=>(await fetch(u,{headers:{'x-token':T}})).json();
+const post=async(u,b={})=>{let j;try{j=await(await fetch(u,{method:'POST',headers:{'x-token':T,'content-type':'application/json'},body:JSON.stringify(b)})).json()}catch{j={error:'De app reageert niet. Draait hij nog?'}}if(j.error){oops(j.error);return false}return j};
+function oops(t){if($('dprj').open){$('prjerr').textContent=t;return}if($('dset').open){$('seterr').textContent=t;return}$('foot').textContent=t;$('foot').style.color='var(--bad)';clearTimeout(oops.k);oops.k=setTimeout(foot,7000)}
+function foot(t){$('foot').style.color='';const p=provs.find(x=>x.id===$('prov').value);$('foot').textContent=typeof t==='string'?t:p?(p.local?p.name:p.name+', je gegevens gaan naar deze aanbieder')+(mode==='chat'?'. Zoekvragen gaan naar DuckDuckGo, Bing of Wikipedia':''):''}
+let mode=localStorage.mode==='code'?'code':'chat';
+const IDEAS={chat:['Hoe oud worden katten gemiddeld?','Wat is het nieuws over ruimtevaart deze week?','Hallo, wat kun je?'],code:['Maak een website over katten en serveer hem','Bouw een quiz spel over dieren','Schrijf een kort verhaal in een bestand']};
+function setMode(m,keep){mode=m==='code'?'code':'chat';if(!keep)localStorage.mode=mode;for(const b of $('modes').children)b.ariaPressed=String(b.dataset.m===mode);$('req').placeholder=mode==='chat'?'Stel een vraag, ik zoek het op':'Wat moet ik maken of veranderen?';$('ideas').replaceChildren(...IDEAS[mode].map(t=>{const b=el('button','',t);b.onclick=()=>{$('req').value=t;size();$('req').focus()};return b}));foot()}
+for(const b of $('modes').children)b.onclick=()=>{setMode(b.dataset.m);$('req').focus()};
+// scroll alleen mee als je al onderaan bent
+function stick(fn){const f=$('feed'),near=f.scrollHeight-f.scrollTop-f.clientHeight<140;fn();if(near&&!loading)f.scrollTop=f.scrollHeight}
+// eenvoudige markdown, altijd via tekstknopen
+function inline(s,out){const re=/`([^`]+)`|\*\*([^*]+)\*\*|(https?:\/\/[^\s<>"'`)\]]+)/g;let i=0,m;while(m=re.exec(s)){out.append(s.slice(i,m.index));if(m[1])out.append(el('code','',m[1]));else if(m[2])out.append(el('strong','',m[2]));else{const u=m[3].replace(/[.,;:!?]+$/,''),a=el('a','',u);a.href=u;a.target='_blank';a.rel='noopener noreferrer';out.append(a,m[3].slice(u.length))}i=re.lastIndex}out.append(s.slice(i));return out}
+function md(t){const d=el('div','ans');t.split(/(```[\s\S]*?(?:```|$))/).forEach(b=>{if(b.startsWith('```')){const p=el('pre');p.append(el('code','',b.replace(/^```[^\n]*\n?/,'').replace(/\n?```$/,'')));d.append(p);return}let ul=null,para=[];const flush=()=>{if(para.length){const p=el('p');para.forEach((l,i)=>{if(i)p.append(el('br'));inline(l,p)});d.append(p);para=[]}};
+ for(const l of b.split('\n')){const li=l.match(/^\s*(?:[-*•]|(\d+)[.)])\s+(.*)/),h=l.match(/^#{1,6}\s+(.*)/);if(li){flush();const k=li[1]?'OL':'UL';if(!ul||ul.tagName!==k){ul=el(k.toLowerCase());if(li[1])ul.start=+li[1];d.append(ul)}ul.append(inline(li[2],el('li')))}else{if(l.trim())ul=null;if(h){flush();d.append(inline(h[1],el('h3')))}else if(l.trim())para.push(l);else flush()}}flush()});return d}
+function parts(raw){const out=[];const re=/"(\w+)"\s*:\s*(?:"((?:[^"\\]|\\.)*)("?)|(true|false|-?\d+))/g;let m;while(m=re.exec(raw)){let v=m[4]??m[2];if(m[4]==null)v=v.replace(/\\$/,'').replace(/\\u([0-9a-f]{4})/gi,(_,h)=>String.fromCharCode(parseInt(h,16))).replace(/\\(.)/g,(_,c)=>({n:'\n',t:'\t',r:''}[c]??c));out.push([m[1],v])}return out}
+const NL={claim:'Bewering',quote:'Citaat',query:'Zoekt',url:'Adres',expression:'Som',action:'Actie',path:'Bestand',find:'Zoekt',content:'Inhoud',text:'Tekst',command:'Commando',title:'Taak',instruction:'Uitleg',target:'Doel',type:'Soort',kind:'Soort vraag',first:'Van regel',last:'Tot regel',line:'Na regel',ok:'Akkoord',problem:'Opmerking'},PROSE=['thought','understanding','asked_behaviour','other_behaviour','answer','reply','summary'],CODE=['content','text','command'];
+function draw(g){if(g.mode){g.body.replaceChildren(el('pre','',g.mode==='p'?g.prompt:g.raw));return}const mind=g.think?[el('div','lab','Denkt na'),el('pre','',g.think)]:[];
+ if(!g.raw.trimStart().startsWith('{')){g.body.replaceChildren(...mind,el('div','th',g.raw));return}
+ g.body.replaceChildren(...mind,...parts(g.raw).filter(x=>x[1]!=='').flatMap(([k,v])=>PROSE.includes(k)?[el('div','th',v)]:CODE.includes(k)?[el('div','lab',NL[k]),el('pre','',v)]:[el('div','lab',(NL[k]||k)+': '+v)]))}
+// Een beurt: vraag, inklapbare stappen, bestanden, antwoord.
+function newTurn(text){$('hello').hidden=true;$('col').hidden=false;const t={tasks:{},box:el('section'),work:el('details','work run'),sum:el('span','','Bezig'),steps:el('div','steps'),todo:el('ul','todo'),log:el('div'),files:el('div'),end:el('div')};
+ const s=el('summary');s.append(svg(CH),t.sum);t.steps.append(t.todo,t.log);t.work.append(s,t.steps);t.work.open=true;t.box.append(el('div','me',text),t.work,t.files,t.end);$('col').append(t.box);t.last='';return turn=t}
+const IC={wait:'○',busy:'●',retry:'↻',ok:'✓',failed:'✕',split:'⑂'};
+function todo(t){const all=Object.values(t.tasks),order=all.filter(x=>!x.parent||!t.tasks[x.parent]).flatMap(r=>[r,...all.filter(x=>x.parent===r.id)]);t.todo.replaceChildren(...order.map(x=>{const li=el('li',x.status+(x.parent?' sub':'')),c=el('span','',x.title);c.append(el('small','',x.attempt>1?'poging '+x.attempt:''));li.append(el('i','',IC[x.status]),c);return li}))}
+function files(t,fs){const open=new Set([...t.files.querySelectorAll('details[open]')].map(d=>d.dataset.p));t.files.replaceChildren(...fs.map(f=>{const d=el('details','file'),p=el('pre'),s=el('summary','',f.path);let a=0,b=0;d.dataset.p=f.path;d.open=open.has(f.path);for(const l of f.diff.split('\n')){if(l[0]==='+')a++;if(l[0]==='-')b++;p.append(el('span',l[0]==='+'?'add':l[0]==='-'?'del':'',l))}s.append(el('small','',(f.isNew?'nieuw, ':'')+'+'+a+(b?' −'+b:'')));d.append(s,p);return d}))}
+function on(e){
+ if(e.t==='request'){newTurn(e.text);return}
+ const t=turn;if(!t)return;
+ if(e.t==='again'){t.end.replaceChildren();t.work.open=true;t.work.classList.add('run');t.sum.textContent='Opnieuw bezig'}
+ if(e.t==='phase')t.sum.textContent=e.text;
+ if(e.t==='gen'){const d=el('div','gen'),h=el('header'),g=gens[e.id]={raw:'',prompt:e.prompt,body:el('div'),info:el('span','',(e.attempt>1?'poging '+e.attempt+' ':'')),mode:'',role:e.role,d};const b1=el('button','','Ruw'),b2=el('button','','Prompt');b1.onclick=()=>{g.mode=g.mode==='r'?'':'r';draw(g)};b2.onclick=()=>{g.mode=g.mode==='p'?'':'p';draw(g)};h.append(el('b','',e.role),g.info,b1,b2);d.append(h,g.body);t.log.append(d)}
+ if(e.t==='think'||e.t==='tok'){const g=gens[e.id];if(g){if(e.t==='tok')g.raw+=e.s;else g.think=(g.think||'')+e.s;if(loading)g.dirty=1;else if(!g.q){g.q=1;requestAnimationFrame(()=>{g.q=0;stick(()=>draw(g))})}}}
+ if(e.t==='genend'){const g=gens[e.id];if(g){if(e.tokens)g.info.textContent+=e.tokens+' tokens, '+e.tps+' per seconde';draw(g)}}
+ if(e.t==='note'){const ls=e.text.split('\n'),d=el(ls.length>2?'details':'div','note '+e.level);if(ls.length>2){d.open=e.action==='run';d.append(el('summary','',ls[0]),el('pre','',ls.slice(1).join('\n')))}else inline(e.text,d);t.log.append(d)}
+ if(e.t==='task'){t.tasks[e.task.id]=e.task;todo(t)}
+ if(e.t==='files')files(t,e.files);
+ if(e.t==='approve'){const d=asks[e.id]=el('div','ask'),y=el('button','pri','Uitvoeren'),n=el('button','','Weigeren');y.onclick=()=>post('/api/approve',{id:e.id,ok:true});n.onclick=()=>post('/api/approve',{id:e.id,ok:false});d.append(el('strong','',e.bg?'Mag dit op de achtergrond draaien?':'Mag dit commando draaien?'),el('pre','',e.cmd),y,' ',n);d.dataset.ask=1;t.end.append(d)}
+ if(e.t==='approved'){const d=asks[e.id];if(d)d.remove();const n=el('div','note',(e.ok?'Toegestaan: ':'Geweigerd: ')+(d?d.querySelector('pre').textContent:''));t.log.append(n)}
+ if(e.t==='end'){t.work.classList.remove('run');t.end.replaceChildren();const k=Object.keys(t.tasks).length;t.sum.textContent=k?`${e.ok?'Klaar':'Niet afgerond'}, ${k} ${k===1?'stap':'stappen'}`:'Bekijk wat de AI schreef';t.work.open=false;
+  if(e.ok){t.end.append(md(e.text));if(e.doubts?.length)t.end.append(el('p','hint','Kijk dit zelf na: '+e.doubts.join(', ')))}
+  else{const d=el('div','err',e.text),b=el('button','','Opnieuw proberen');b.onclick=()=>post('/api/retry',{chat});d.append(b);t.end.append(d)}}
+}
+function busyUi(){const b=!!active&&active===chat;$('go').replaceChildren(svg(active?SQ:UP));$('go').ariaLabel=active?'Stoppen':'Versturen';$('go').disabled=!active&&!$('req').value.trim();
+ if(!b&&turn&&turn.work.classList.contains('run')){turn.work.classList.remove('run');turn.sum.textContent='Afgebroken';turn.end.querySelectorAll('[data-ask]').forEach(x=>x.remove())}
+ if(active&&!b)foot('Er loopt een opdracht in een andere chat');else if($('foot').textContent.startsWith('Er loopt een'))foot()}
+const FOL='M3 6h6l2 2h10v11H3z',PLUS='M12 5v14M5 12h14';
+function askDel(h,t,sub,fn){$('delh').textContent=h;$('deltxt').textContent=t;$('delsub').textContent=sub;$('delyes').onclick=()=>{$('ddel').close();fn()};$('ddel').showModal()}
+function editProject(p){$('prjt').textContent=p?'Project bewerken':'Nieuw project';$('pname').value=p?p.name:'';$('pins').value=p?p.instructions:'';$('pfolder').value=p?p.folder:'';$('prjerr').textContent='';$('pdel').hidden=!p;
+ $('psave').onclick=async()=>{const j=await post('/api/project/save',{id:p?p.id:'',name:$('pname').value,instructions:$('pins').value,folder:$('pfolder').value});if(j){$('dprj').close();if(!p){project=j.id;newChat(j.id)}}};
+ $('pdel').onclick=()=>{$('dprj').close();askDel('Project verwijderen?',p.name,'De instructies verdwijnen. De chats blijven als losse chats bestaan, en je bestanden blijven staan.',async()=>{if(await post('/api/project/delete',{id:p.id})&&project===p.id){project='';if(!chat)newChat()}})};$('dprj').showModal()}
+$('pno').onclick=()=>$('dprj').close();
+$('openf').onclick=()=>post('/api/open',{chat});
+function where(){$('openf').hidden=!chat;const p=projects.find(x=>x.id===project);$('where').textContent=p&&chat?p.name:'';$('htitle').textContent=p?p.name:'Waar zullen we mee beginnen?';$('ideas').hidden=!!p;$('pinfo').hidden=!p;if(p){const b=el('button','',p.instructions?'Instructies bewerken':'Instructies toevoegen');b.onclick=()=>editProject(p);$('pinfo').replaceChildren(el('p','',p.instructions?p.instructions.slice(0,320)+(p.instructions.length>320?'...':''):'Dit project heeft nog geen instructies.'),b)}}
+function chatRow(c,sub){const r=el('div','ci'+(c.id===chat?' on':'')+(sub?' sub':'')),o=el('button','o',c.title),n=el('button','x'),x=el('button','x');o.title=c.title;o.onclick=()=>openChat(c.id);n.ariaLabel='Naam wijzigen';n.append(svg(PEN));n.onclick=()=>{const t=prompt('Nieuwe naam',c.title);if(t)post('/api/rename',{chat:c.id,title:t})};x.ariaLabel='Verwijderen';x.append(svg(TR));x.onclick=()=>askDel('Chat verwijderen?',c.title,'Dit kan niet ongedaan worden gemaakt. Je bestanden blijven staan.',async()=>{if(await post('/api/delete',{chat:c.id})&&chat===c.id)newChat(project)});if(c.id===active)r.append(el('span','live'));r.append(o,n,x);return r}
+function drawList(){const day=864e5,now=new Date().setHours(0,0,0,0),grp=u=>u>=now?'Vandaag':u>=now-day?'Gisteren':u>=now-7*day?'Afgelopen week':'Ouder';let g='';const out=[];const ph=el('div','ph'),pl=el('button');pl.ariaLabel='Nieuw project';pl.title='Nieuw project';pl.append(svg(PLUS));pl.onclick=()=>editProject();ph.append(el('h2','','Projecten'),pl);out.push(ph);
+ for(const p of projects){const r=el('div','ci'+(p.id===project&&!chat?' on':'')),ic=el('span','ic'),o=el('button','o',p.name),n=el('button','x');ic.append(svg(FOL));o.onclick=()=>newChat(p.id);n.ariaLabel='Project bewerken';n.append(svg(PEN));n.onclick=()=>editProject(p);r.append(ic,o,n);out.push(r);if(p.id===project)for(const c of list)if(c.project===p.id)out.push(chatRow(c,true))}
+ for(const c of list){if(c.project&&projects.some(p=>p.id===c.project))continue;if(grp(c.updated)!==g){g=grp(c.updated);out.push(el('h2','',g))}out.push(chatRow(c))}$('list').replaceChildren(...out)}
+function drawProcs(){const run=procs.filter(p=>p.running);$('procbtn').hidden=!procs.length;$('proctxt').textContent=run.length?run.length+' actief':'Gestopt';$('procbtn').firstChild.hidden=!run.length;
+ const open=new Set([...$('plist').querySelectorAll('details[open]')].map(d=>d.dataset.p));
+ $('plist').replaceChildren(...procs.map(p=>{const d=el('div','proc'),r=el('div','row'),l=el('details'),s=el('button','sec',p.running?'Stoppen':'Verwijderen');l.dataset.p=p.id;l.open=open.has(p.id);l.append(el('summary','','Logboek'),el('pre','',p.log||'Nog geen uitvoer'));s.onclick=()=>post('/api/proc/stop',{id:p.id});if(p.url&&p.running){const a=el('a','sec','Openen');a.href=p.url;a.target='_blank';a.rel='noopener noreferrer';r.append(a)}r.append(s,el('span','mut',p.running?(p.url||'draait'):'gestopt'));r.lastChild.style.margin='0';d.append(el('code','',p.cmd),r,l);return d}));if(!procs.length)$('plist').append(el('p','mut','Er draait niets.'))}
+function clearView(){turn=null;gens={};asks={};seq=0;$('col').replaceChildren();$('col').hidden=true;$('hello').hidden=false}
+function newChat(pid){project=typeof pid==='string'?pid:'';chat=null;queue=[];loading=false;localStorage.chat='';clearView();drawList();where();busyUi();document.body.classList.remove('nav');$('req').focus()}
+async function openChat(id){document.body.classList.remove('nav');chat=id;localStorage.chat=id;clearView();$('hello').hidden=true;loading=true;queue=[];drawList();let c;try{c=await get('/api/chat?id='+id)}catch{c={error:1}}if(chat!==id)return;if(c.error){newChat();return}
+ project=projects.some(p=>p.id===c.project)?c.project:'';setMode(c.mode,true);where();drawList();
+ $('col').hidden=false;for(const e of c.events)on(e);seq=c.seq;for(const g of Object.values(gens))draw(g);loading=false;const q=queue;queue=[];for(const e of q)if(e.seq>seq){seq=e.seq;on(e)}busyUi();$('feed').scrollTop=$('feed').scrollHeight}
+$('form').onsubmit=async e=>{e.preventDefault();if(active){post('/api/stop');return}const text=$('req').value.trim();if(!text||$('form').wait)return;if(!$('typed').value.trim()&&!$('model').value){$('set').onclick();$('seterr').textContent='Kies eerst een aanbieder en model.';return}$('form').wait=true;
+ const fresh=!chat;if(fresh){loading=true;queue=[]}if(!$('typed').value.trim()&&mine().model!==$('model').value)keepPref({model:$('model').value});
+ const j=await post('/api/start',{chat,project,provider:$('prov').value,model:$('typed').value.trim()||$('model').value,request:text,mode,folder:$('folder').value.trim(),maxAttempts:+$('max').value,autoRun:$('auto').checked});$('form').wait=false;
+ if(j){$('req').value='';size();if(fresh)await openChat(j.chat);$('feed').scrollTop=$('feed').scrollHeight}else if(fresh)loading=false;busyUi()};
+function size(){const r=$('req');r.style.height='39px';r.style.height=Math.min(200,r.scrollHeight)+'px';busyUi()}
+$('req').oninput=size;$('req').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!active)$('form').requestSubmit()}};
+$('new').onclick=()=>newChat();$('menu').onclick=()=>document.body.classList.toggle('nav');$('feed').onclick=()=>document.body.classList.remove('nav');
+$('set').onclick=()=>{$('seterr').textContent='';$('system').value=sysText;$('dset').showModal()};$('closeset').onclick=async()=>{if($('system').value.trim()===sysText||await post('/api/system',{system:$('system').value}))$('dset').close()};$('dset').onclose=()=>foot();$('procbtn').onclick=()=>$('dproc').showModal();$('closeproc').onclick=()=>$('dproc').close();$('delno').onclick=()=>$('ddel').close();
+setMode(mode,true);
+for(const k of['folder']){$(k).value=localStorage[k]||$(k).value;$(k).onchange=()=>localStorage[k]=$(k).value}
+let pref={provider:'',per:{}};
+const mine=()=>pref.per[$('prov').value]||{};
+function keepPref(v={}){const id=$('prov').value;pref.provider=id;pref.per[id]={...pref.per[id],...v};return post('/api/prefs',{provider:id,...v})}
+async function warm(){const n=$('model').value;if($('prov').value!=='ollama'||active||!n)return;foot('Model laden: '+n);const w=await post('/api/warm',{model:n});if($('foot').textContent==='Model laden: '+n){foot();if(w&&w.warn)foot(w.warn)}}
+async function showProv(){const id=$('prov').value,p=provs.find(x=>x.id===id),opt=t=>{const o=el('option','',t);o.value='';$('model').replaceChildren(o)};$('cloud').hidden=id==='ollama';$('urlbox').hidden=!p.custom;$('url').value=p.custom?p.url:'';$('src').textContent=p.source?'('+p.source+')':'';$('warncloud').hidden=p.local;$('key').value='';$('seterr').textContent='';$('typed').value=mine().typed||'';$('max').value=mine().max??localStorage.max??6;foot();
+ if((!p.local&&!p.hasKey&&!p.custom)||(p.custom&&!p.url)){opt('Stel '+p.name+' in');return}opt('Modellen laden');
+ let m;try{m=await get('/api/models?provider='+id)}catch{m={error:'De app reageert niet.'}}if($('prov').value!==id)return;if(m.error){opt('Geen verbinding');oops(m.error);return}
+ if(!m.length){opt($('typed').value||'Typ een modelnaam bij Instellingen');return}
+ $('model').replaceChildren(...m.map(x=>{const o=el('option','',x.name+(x.gb?` (${x.gb} GB${x.small?', te klein voor taken':''})`:''));o.value=x.name;return o}));
+ const want=mine().typed||mine().model||localStorage['model:'+id];
+ if(mine().typed&&!m.some(x=>x.name===want)){const o=el('option','',mine().typed);o.value=mine().typed;$('model').prepend(o)}
+ const pick=id==='ollama'&&(m.find(x=>x.name==='qwen3:4b')||m.find(x=>!x.small));if(want&&[...$('model').options].some(o=>o.value===want))$('model').value=want;else if(pick)$('model').value=pick.name;if(id==='ollama')warm()}
+$('model').onchange=()=>{$('typed').value='';keepPref({model:$('model').value,typed:''});warm()};
+$('typed').onchange=()=>{keepPref({typed:$('typed').value.trim()}).then(showProv)};
+$('max').onchange=()=>keepPref({max:+$('max').value});
+$('prov').onchange=()=>{keepPref();showProv()};
+async function saveKey(k){const id=$('prov').value,p=provs.find(x=>x.id===id),b={provider:id};if(p.custom)b.url=$('url').value.trim();if(k!=null){b.key=k;b.save=$('keep').checked}if(await post('/api/key',b)){provs=(await get('/api/providers')).list;showProv()}}
+$('savekey').onclick=()=>saveKey($('key').value.trim()||null);$('delkey').onclick=()=>saveKey('');
+get('/api/providers').then(r=>{const p=provs=r.list;pref=r.prefs;$('prov').replaceChildren(...p.map(x=>{const o=el('option','',x.name);o.value=x.id;return o}));const lp=pref.provider||localStorage.prov;if(p.some(x=>x.id===lp))$('prov').value=lp;showProv()});
+let first=true,gone=false;const es=new EventSource('/api/events?t='+T);
+es.onmessage=m=>{const e=JSON.parse(m.data);if(e.t==='state'){list=e.chats;projects=e.projects;sysText=e.system;if(project&&!projects.some(p=>p.id===project))project='';active=e.active;procs=e.procs;if(first){first=false;if(list.some(c=>c.id===localStorage.chat))openChat(localStorage.chat)}else if(gone&&chat)openChat(chat);gone=false;drawList();where();drawProcs();busyUi();return}
+ if(loading){queue.push(e);return}if(e.chat!==chat||e.seq<=seq)return;seq=e.seq;stick(()=>on(e))};
+// na een herstart van de app is een nieuw token nodig
+es.onerror=()=>{gone=true;oops('Verbinding verbroken, opnieuw verbinden');if(es.readyState===2)setTimeout(()=>location.reload(),2000)};
+busyUi();
+</script></body></html>

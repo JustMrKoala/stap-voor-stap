@@ -1,0 +1,15 @@
+# Wat de AI voor jou maakt, en testresten
+projects/
+demo/
+bench_*.txt
+
+# Lokale instellingen en geheimen
+.claude/
+.vscode/
+.env
+*.env
+sleutels.json
+voorkeuren.json
+
+node_modules/
+*.tmp
