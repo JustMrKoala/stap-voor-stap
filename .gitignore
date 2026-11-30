@@ -13,3 +13,4 @@ voorkeuren.json
 
 node_modules/
 *.tmp
+dist/

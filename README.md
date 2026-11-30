@@ -21,7 +21,7 @@ Een lokale AI app die ook met kleine modellen betrouwbaar werkt. Het model mag n
 ## Wat je nodig hebt
 
 - Windows 10 of 11 (het bewaren van sleutels gebruikt Windows DPAPI)
-- [Node.js](https://nodejs.org) 20 of nieuwer
+- Voor de exe niets extra. Vanuit de broncode: [Node.js](https://nodejs.org) 22 of nieuwer
 - Een model: lokaal via [Ollama](https://ollama.com), LM Studio of llama.cpp, of in de cloud via een van de ruim twintig aanbieders (Groq, OpenAI, Anthropic, Google, OpenRouter, Mistral en meer)
 
 Voor lokaal gebruik werkt `qwen3:4b` goed op een videokaart met 8 GB:
@@ -31,6 +31,10 @@ ollama pull qwen3:4b
 ```
 
 ## Starten
+
+**Met de exe:** download `StapVoorStap.exe` bij [Releases](https://github.com/JustMrKoala/stap-voor-stap/releases) en dubbelklik erop. Er opent een venster dat de app draait, en je browser opent vanzelf. Sluit dat venster om te stoppen. Projecten komen in `Documenten\Stap voor stap`. De exe is niet ondertekend, dus Windows SmartScreen kan waarschuwen: kies dan "Meer informatie" en "Toch uitvoeren".
+
+**Vanuit de broncode:**
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File app\start.ps1
@@ -56,6 +60,7 @@ De browser opent vanzelf op http://127.0.0.1:4242. Kies bij Instellingen een aan
 
 - `bench.mjs` en `app/bench.mjs`: een vaste set taken om modellen en de app te vergelijken.
 - `proxy.mjs` en `start.ps1`: een eerder experiment, een tussenlaag tussen opencode en Ollama.
+- `tools/maak-exe.mjs`: bouwt `dist/StapVoorStap.exe` met `node tools/maak-exe.mjs`.
 
 ## Licentie
 

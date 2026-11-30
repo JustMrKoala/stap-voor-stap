@@ -1,6 +1,8 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import sea from 'node:sea';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -13,8 +15,11 @@ import * as prefs from './prefs.mjs';
 
 const PORT = +(process.env.PORT || 4242);
 const TOKEN = crypto.randomBytes(16).toString('hex');
+// Als exe zit de pagina in het bestand zelf en komen projecten in Documenten.
+const EXE = sea.isSea();
+const PAGE = () => EXE ? sea.getAsset('index.html', 'utf8') : fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 // Geen pad ingevuld: werk in de map projects naast app (of in PROJECTS_DIR).
-const PROJECTS = path.resolve(process.env.PROJECTS_DIR || fileURLToPath(new URL('../projects', import.meta.url)));
+const PROJECTS = path.resolve(process.env.PROJECTS_DIR || (EXE ? path.join(os.homedir(), 'Documents', 'Stap voor stap') : fileURLToPath(new URL('../projects', import.meta.url))));
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 projects.reserve(chats.ownsFolder);
 // Is de app verhuisd, dan horen eigen chatmappen bij de nieuwe map projects.
@@ -59,7 +64,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
-      return res.end(fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8').replace('__TOKEN__', TOKEN));
+      return res.end(PAGE().replace('__TOKEN__', TOKEN));
     }
     if ((req.headers['x-token'] || url.searchParams.get('t')) !== TOKEN) return json({ error: 'token' }, 403);
     if (url.pathname === '/api/events') {
@@ -139,7 +144,10 @@ const server = http.createServer(async (req, res) => {
     json({ error: 'niet gevonden' }, 404);
   } catch (e) { if (!res.headersSent) json({ error: e.message }, 500); else res.end(); }
 });
-server.listen(PORT, '127.0.0.1', () => console.log(`Open http://127.0.0.1:${PORT}`));
+// De exe opent zelf de browser. Draait de app al, dan alleen de browser openen.
+const browse = () => EXE && !process.env.NO_BROWSER && execFile('cmd', ['/c', 'start', '', `http://127.0.0.1:${PORT}`]);
+server.on('error', e => { if (e.code !== 'EADDRINUSE') throw e; console.log(`Poort ${PORT} is al in gebruik, waarschijnlijk draait Stap voor stap al.`); browse(); setTimeout(() => process.exit(0), 1500); });
+server.listen(PORT, '127.0.0.1', () => { console.log(`Stap voor stap draait op http://127.0.0.1:${PORT}` + (EXE ? '\nSluit dit venster om te stoppen.' : '')); browse(); });
 // Niets laten rondslingeren als de app sluit.
 let closing = false;
 const bye = () => { if (closing) return; closing = true; run?.stop(); procs.stopAll(true); if (active) chats.save(active); process.exit(0); };
