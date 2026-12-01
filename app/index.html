@@ -22,6 +22,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 #feed .col{padding-top:14px;padding-bottom:40px}
 #hello{height:100%;display:grid;place-content:center;text-align:center;padding:20px}#hello h1{font-size:27px;font-weight:600;margin:0 0 18px}#hello div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#hello button{border:1px solid var(--line);padding:8px 14px;border-radius:99px;font-size:14.5px;color:var(--mut)}
 .me{background:var(--bub);border-radius:20px;padding:9px 17px;margin:22px 0 22px auto;max-width:78%;width:fit-content;white-space:pre-wrap;overflow-wrap:anywhere}
+.song{border:1px solid var(--line);border-radius:14px;margin:0 0 14px;overflow:hidden}.song>header{display:flex;gap:12px;align-items:center;padding:12px 14px;background:var(--bub)}.song .disc{width:40px;height:40px;border-radius:10px;background:var(--acc);color:var(--onacc);display:grid;place-items:center;font-size:20px;flex:none}.song .who{flex:1;min-width:0}.song .who b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.song .who small{color:var(--mut);font-size:13px}.song .play{display:flex;gap:10px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line)}.song .play button{width:34px;height:34px;border-radius:50%;padding:0;font-size:14px;flex:none}.song .play input{flex:1;accent-color:var(--acc)}.song .play span{font:12.5px "Cascadia Mono",Consolas,monospace;color:var(--mut);white-space:nowrap}.song .lines{max-height:320px;overflow:auto;padding:10px 14px;line-height:1.7}.song .lines p{margin:0;padding:1px 6px;border-radius:6px;color:var(--mut);cursor:pointer}.song .lines p:hover{background:var(--hov)}.song .lines p.now{color:var(--ink);font-weight:600;background:var(--bub)}.song .lines.flat{white-space:pre-wrap;color:var(--ink)}.song .hint{margin:0;padding:6px 14px 10px;font-size:12.5px;color:var(--mut)}
 .ans{overflow-wrap:anywhere}.ans p{margin:0 0 12px}.ans ul,.ans ol{margin:0 0 12px;padding-left:24px}.ans h3{font-size:17px;margin:16px 0 8px}.ans code{background:var(--bub);border-radius:5px;padding:1px 5px;font:13.5px "Cascadia Mono",Consolas,monospace}.ans pre code{background:none;padding:0}a{color:var(--acc)}
 pre{margin:0;padding:11px 14px;background:var(--code);border-radius:9px;font:13px/1.5 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:440px;overflow:auto}.ans pre{margin:0 0 12px}pre:empty{display:none}
 .work{margin:0 0 14px}.work>summary{cursor:pointer;color:var(--mut);font-size:14.5px;list-style:none;display:flex;gap:9px;align-items:center;width:fit-content;border-radius:8px;padding:3px 6px 3px 0}.work>summary::-webkit-details-marker{display:none}.work>summary:hover{color:var(--ink)}.work>summary svg{width:15px;transition:transform .15s}.work[open]>summary svg{transform:rotate(90deg)}.work.run>summary span{animation:p 1.6s infinite}
@@ -44,6 +45,11 @@ label{display:block;font-size:14px;color:var(--mut);margin:0 0 13px}dialog input
 .proc{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;font-size:14.5px}.proc code{overflow-wrap:anywhere;font:13px "Cascadia Mono",Consolas,monospace}.proc .row{justify-content:flex-start;margin:9px 0 0;align-items:center}.proc a.sec{text-decoration:none;color:var(--ink)}.proc details{margin-top:8px;color:var(--mut)}
 @media(max-width:760px){body{grid-template-columns:minmax(0,1fr)}#side{position:fixed;inset:0 auto 0 0;width:270px;z-index:5;transform:translateX(-100%);transition:transform .18s}body.nav #side{transform:none;box-shadow:0 0 40px #0007}#menu{display:block}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#login{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:20;padding:20px}#lform{width:min(370px,94vw)}#lform h1{font-size:26px;margin:0 0 6px}#lform input{display:block;width:100%;margin-top:4px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 12px}#lform .pri{width:100%;padding:10px;margin-top:4px}#lswitch{width:100%;margin-top:8px;color:var(--mut)}
+#choose{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:21;padding:20px;overflow:auto}#choose>div{width:min(640px,94vw)}#choose h1{font-size:26px;margin:0 0 6px}.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0 10px}.cards button{border:1px solid var(--line);border-radius:14px;padding:16px 18px;text-align:left;display:flex;flex-direction:column;justify-content:flex-start}.cards button:hover{border-color:var(--acc);background:var(--bg)}.cards b{display:block;font-size:17px;margin-bottom:6px}.cards span{display:block;color:var(--mut);font-size:14px;line-height:1.5}@media(max-width:560px){.cards{grid-template-columns:1fr}}
+.brow{display:flex;gap:6px;margin-bottom:8px;align-items:center}.brow>select,.brow>input{width:auto!important;margin:0!important;min-width:0}.brow>select{flex:0 0 38%}.brow>input{flex:1}.brow>button{padding:6px 8px;color:var(--mut)}
+.urow{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:14.5px}.urow b{flex:1;font-weight:600;overflow-wrap:anywhere}.urow small{color:var(--mut);font-weight:400;margin-left:6px}.urow button{border:1px solid var(--line);font-size:13px;padding:4px 10px}
+.frow{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14.5px}.frow a{flex:1;overflow-wrap:anywhere}.frow small{color:var(--mut)}#acode{font:600 16px "Cascadia Mono",Consolas,monospace;color:var(--ink);user-select:all}dialog h3{font-size:15px;margin:18px 0 8px}
 </style></head><body>
 <nav id="side" aria-label="Chats">
 <button class="sbtn" id="new"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Nieuwe chat</button>
@@ -54,7 +60,18 @@ label{display:block;font-size:14px;color:var(--mut);margin:0 0 13px}dialog input
 <div id="feed"><div class="col" id="col" hidden></div><div id="hello"><h1 id="htitle">Waar zullen we mee beginnen?</h1><div id="pinfo" hidden></div><div id="ideas"></div></div></div>
 <div id="dock" class="col" style="width:100%"><form id="form"><textarea id="req" rows="1" aria-label="Bericht" placeholder="Stel een vraag of geef een opdracht"></textarea><button id="go" aria-label="Versturen"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form><div id="foot"></div></div></main>
 
+<div id="choose" hidden><div><h1>Welkom bij Stap voor stap</h1><p class="mut">Hoe wil je deze app gebruiken? Je kunt dit later wijzigen bij Instellingen.</p>
+<div class="cards"><button id="cself"><b>Voor mezelf</b><span>Alleen op deze pc, zonder account. Jij kunt alles, ook commando's laten uitvoeren.</span></button>
+<button id="csvc"><b>Als service voor anderen</b><span>Mensen maken een account en loggen in via het netwerk. Jij wordt beheerder met het eerste account. Gebruikers kunnen geen commando's uitvoeren.</span></button></div>
+<p class="note bad" id="cerr"></p></div></div>
+<div id="login" hidden><form id="lform"><h1>Stap voor stap</h1><p class="mut" id="lsub"></p>
+<label>Gebruikersnaam<input id="lname" autocomplete="username" required maxlength="32" spellcheck="false"></label>
+<label>Wachtwoord<input type="password" id="lpw" autocomplete="current-password" required maxlength="200"></label>
+<label id="linvbox">Uitnodigingscode<input id="linv" autocomplete="off" spellcheck="false" placeholder="Leeg laten als je die niet hebt"></label>
+<p class="note bad" id="lerr"></p><button class="pri" id="lgo">Inloggen</button><button type="button" id="lswitch">Account maken</button></form></div>
 <dialog id="dset" aria-label="Instellingen"><h2>Instellingen</h2>
+<div id="usebox" hidden><p class="mut" id="usetxt"></p><div class="row" style="justify-content:flex-start"><button class="sec" id="usebtn"></button></div></div>
+<div id="acct" hidden><p class="mut" id="who"></p><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="sec" id="bpw">Wachtwoord wijzigen</button><button class="sec" id="badm" hidden>Beheer</button><button class="sec" id="bout">Uitloggen</button></div></div>
 <label>Systeemprompt (geldt voor alle chats)<textarea id="system" maxlength="20000" placeholder="Bijvoorbeeld: antwoord altijd in het Nederlands en schrijf korte code met uitleg."></textarea></label>
 <label>Aanbieder<select id="prov"></select></label>
 <div id="cloud" hidden><label id="urlbox">Adres<input type="text" id="url" placeholder="https://voorbeeld.nl/v1" spellcheck="false"></label>
@@ -63,6 +80,8 @@ label{display:block;font-size:14px;color:var(--mut);margin:0 0 13px}dialog input
 <div class="row"><button id="delkey" class="sec">Sleutel wissen</button><button id="savekey" class="pri">Sleutel opslaan</button></div>
 <p class="mut" id="warncloud">Je opdracht en inhoud van projectbestanden gaan naar deze aanbieder. Dat kan geld kosten.</p>
 <label>Zelf een modelnaam typen (leeg gebruikt de keuze bovenaan)<input type="text" id="typed" spellcheck="false"></label></div>
+<div id="bundlebox" hidden><p class="mut">De bundel probeert de aanbieders op volgorde. Lukt de eerste niet (limiet, storing of een te groot verzoek), dan neemt de volgende het meteen over. Zo tellen gratis limieten bij elkaar op.</p><div id="blist"></div>
+<div class="row"><button class="sec" id="badd">Aanbieder toevoegen</button><button class="pri" id="bsave">Bundel opslaan</button></div></div>
 <label>Vaste map voor nieuwe chats zonder project (leeg geeft elke chat een eigen map in projects)<input type="text" id="folder" placeholder="C:\pad\naar\project" spellcheck="false"></label>
 <label>Pogingen per deeltaak bij deze aanbieder (0 is onbeperkt)<input type="number" id="max" min="0" max="999" value="6"></label>
 <label class="chk"><input type="checkbox" id="auto"><span>Commando's uitvoeren zonder te vragen (tot je de pagina herlaadt)</span></label>
@@ -73,16 +92,30 @@ label{display:block;font-size:14px;color:var(--mut);margin:0 0 13px}dialog input
 <label>Projectinstructies<textarea id="pins" maxlength="20000" style="min-height:170px" placeholder="Wat moet de AI altijd weten of doen in dit project?"></textarea></label>
 <label>Map (leeg maakt een eigen map aan)<input type="text" id="pfolder" spellcheck="false" placeholder="C:\pad\naar\project"></label>
 <p class="note bad" id="prjerr"></p><div class="row"><button class="sec" id="pdel" style="margin-right:auto">Project verwijderen</button><button class="sec" id="pno">Annuleren</button><button class="pri" id="psave">Opslaan</button></div></dialog>
+<dialog id="dadm" aria-label="Beheer"><h2>Beheer</h2>
+<label class="chk"><input type="checkbox" id="aopen"><span>Iedereen die de site kan bereiken mag een account maken</span></label>
+<p class="mut">Staat dit uit, dan kan aanmelden alleen met een uitnodigingscode. Elke code werkt een keer.</p>
+<div class="row" style="justify-content:flex-start;align-items:center"><button class="sec" id="ainv">Uitnodigingscode maken</button><span id="acode"></span></div>
+<h3>Accounts</h3><div id="ausers"></div>
+<p class="note bad" id="admerr"></p><div class="row"><button class="pri" id="aclose">Klaar</button></div></dialog>
+<dialog id="dpw" aria-label="Wachtwoord"><h2>Wachtwoord wijzigen</h2>
+<label>Huidig wachtwoord<input type="password" id="pwold" autocomplete="current-password"></label>
+<label>Nieuw wachtwoord (minstens 10 tekens)<input type="password" id="pwnew" autocomplete="new-password"></label>
+<label>Nieuw wachtwoord nog een keer<input type="password" id="pwnew2" autocomplete="new-password"></label>
+<p class="mut">Je wordt op je andere apparaten uitgelogd.</p><p class="note bad" id="pwerr"></p><div class="row"><button class="sec" id="pwno">Annuleren</button><button class="pri" id="pwgo">Wijzigen</button></div></dialog>
+<dialog id="dfiles" aria-label="Bestanden"><h2>Bestanden van deze chat</h2><div id="fsite"></div><div id="flist"></div><p class="mut" style="margin-top:12px">Wie een link heeft, kan het bestand bekijken. Pagina's draaien afgeschermd van de app.</p><div class="row"><button class="pri" id="fclose">Sluiten</button></div></dialog>
 <dialog id="ddel" aria-label="Verwijderen"><h2 id="delh">Chat verwijderen?</h2><p id="deltxt"></p><p class="mut" id="delsub"></p><div class="row"><button class="sec" id="delno">Annuleren</button><button class="pri" id="delyes">Verwijderen</button></div></dialog>
 <script>
-const T='__TOKEN__',$=i=>document.getElementById(i);
+const T='__TOKEN__',ME="__ME__",$=i=>document.getElementById(i);
+// Gewone gebruiker van een service: geen sleutels, paden of commando's.
+const LIMITED=!!(ME.service&&ME.user&&!ME.user.admin);
 let projects=[],project='',sysText='';let chat=null,active=null,list=[],procs=[],provs=[],turn=null,gens={},asks={},seq=0,loading=false,queue=[],draft='';
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
 const svg=d=>{const x=document.createElement('template');x.innerHTML='<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>';return x.content.firstChild};
 const UP='M12 19V5M5 12l7-7 7 7',SQ='M7 7h10v10H7z',CH='M9 6l6 6-6 6',TR='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',PEN='M4 20h4L19 9l-4-4L4 16z';
 const get=async u=>(await fetch(u,{headers:{'x-token':T}})).json();
-const post=async(u,b={})=>{let j;try{j=await(await fetch(u,{method:'POST',headers:{'x-token':T,'content-type':'application/json'},body:JSON.stringify(b)})).json()}catch{j={error:'De app reageert niet. Draait hij nog?'}}if(j.error){oops(j.error);return false}return j};
-function oops(t){if($('dprj').open){$('prjerr').textContent=t;return}if($('dset').open){$('seterr').textContent=t;return}$('foot').textContent=t;$('foot').style.color='var(--bad)';clearTimeout(oops.k);oops.k=setTimeout(foot,7000)}
+const post=async(u,b={})=>{let j;try{j=await(await fetch(u,{method:'POST',headers:{'x-token':T,'content-type':'application/json'},body:JSON.stringify(b)})).json()}catch{j={error:'De app reageert niet. Draait hij nog?'}}if(j.login){location.reload();return false}if(j.error){oops(j.error);return false}return j};
+function oops(t){for(const[d,e]of[['dadm','admerr'],['dpw','pwerr']])if($(d).open){$(e).textContent=t;return}if($('dprj').open){$('prjerr').textContent=t;return}if($('dset').open){$('seterr').textContent=t;return}$('foot').textContent=t;$('foot').style.color='var(--bad)';clearTimeout(oops.k);oops.k=setTimeout(foot,7000)}
 function foot(t){$('foot').style.color='';const p=provs.find(x=>x.id===$('prov').value);$('foot').textContent=typeof t==='string'?t:p?(p.local?p.name:p.name+', je gegevens gaan naar deze aanbieder')+(mode==='chat'?'. Zoekvragen gaan naar DuckDuckGo, Bing of Wikipedia':''):''}
 let mode=localStorage.mode==='code'?'code':'chat';
 const IDEAS={chat:['Hoe oud worden katten gemiddeld?','Wat is het nieuws over ruimtevaart deze week?','Hallo, wat kun je?'],code:['Maak een website over katten en serveer hem','Bouw een quiz spel over dieren','Schrijf een kort verhaal in een bestand']};
@@ -100,11 +133,29 @@ function draw(g){if(g.mode){g.body.replaceChildren(el('pre','',g.mode==='p'?g.pr
  if(!g.raw.trimStart().startsWith('{')){g.body.replaceChildren(...mind,el('div','th',g.raw));return}
  g.body.replaceChildren(...mind,...parts(g.raw).filter(x=>x[1]!=='').flatMap(([k,v])=>PROSE.includes(k)?[el('div','th',v)]:CODE.includes(k)?[el('div','lab',NL[k]),el('pre','',v)]:[el('div','lab',(NL[k]||k)+': '+v)]))}
 // Een beurt: vraag, inklapbare stappen, bestanden, antwoord.
-function newTurn(text){$('hello').hidden=true;$('col').hidden=false;const t={tasks:{},box:el('section'),work:el('details','work run'),sum:el('span','','Bezig'),steps:el('div','steps'),todo:el('ul','todo'),log:el('div'),files:el('div'),end:el('div')};
- const s=el('summary');s.append(svg(CH),t.sum);t.steps.append(t.todo,t.log);t.work.append(s,t.steps);t.work.open=true;t.box.append(el('div','me',text),t.work,t.files,t.end);$('col').append(t.box);t.last='';return turn=t}
+function newTurn(text){$('hello').hidden=true;$('col').hidden=false;const t={tasks:{},box:el('section'),work:el('details','work run'),sum:el('span','','Bezig'),steps:el('div','steps'),todo:el('ul','todo'),log:el('div'),files:el('div'),media:el('div'),songs:new Set,end:el('div')};
+ const s=el('summary');s.append(svg(CH),t.sum);t.steps.append(t.todo,t.log);t.work.append(s,t.steps);t.work.open=true;t.box.append(el('div','me',text),t.work,t.files,t.media,t.end);$('col').append(t.box);t.last='';return turn=t}
 const IC={wait:'○',busy:'●',retry:'↻',ok:'✓',failed:'✕',split:'⑂'};
 function todo(t){const all=Object.values(t.tasks),order=all.filter(x=>!x.parent||!t.tasks[x.parent]).flatMap(r=>[r,...all.filter(x=>x.parent===r.id)]);t.todo.replaceChildren(...order.map(x=>{const li=el('li',x.status+(x.parent?' sub':'')),c=el('span','',x.title);c.append(el('small','',x.attempt>1?'poging '+x.attempt:''));li.append(el('i','',IC[x.status]),c);return li}))}
 function files(t,fs){const open=new Set([...t.files.querySelectorAll('details[open]')].map(d=>d.dataset.p));t.files.replaceChildren(...fs.map(f=>{const d=el('details','file'),p=el('pre'),s=el('summary','',f.path);let a=0,b=0;d.dataset.p=f.path;d.open=open.has(f.path);for(const l of f.diff.split('\n')){if(l[0]==='+')a++;if(l[0]==='-')b++;p.append(el('span',l[0]==='+'?'add':l[0]==='-'?'del':'',l))}s.append(el('small','',(f.isNew?'nieuw, ':'')+'+'+a+(b?' −'+b:'')));d.append(s,p);return d}))}
+// Widget voor een songtekst uit LRCLIB. Met getimede tekst loopt de tekst mee op een klok (er speelt geen geluid).
+const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function lrc(t){const out=[];for(const l of t.split('\n')){const ts=[...l.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];if(!ts.length)continue;const txt=l.replace(/\[[^\]]*\]/g,'').trim();for(const m of ts)out.push({at:+m[1]*60+parseFloat(m[2].replace(':','.')),txt})}return out.sort((a,b)=>a.at-b.at)}
+let songNow=null;
+function song(x){const d=el('div','song'),h=el('header'),who=el('div','who'),a=el('a','','LRCLIB');a.href='https://lrclib.net';a.target='_blank';a.rel='noopener noreferrer';
+ who.append(el('b','',x.title||'Onbekend nummer'),el('small','',[x.artist,x.album,x.duration?mmss(x.duration):''].filter(Boolean).join(' · ')));h.append(el('div','disc','♪'),who,a);d.append(h);
+ const L=x.synced?lrc(x.synced):[];
+ if(x.instrumental&&!x.plain&&!L.length){d.append(el('p','hint','Dit nummer is instrumentaal, er is geen tekst.'));return d}
+ if(!L.length){d.append(el('div','lines flat',x.plain||'Geen tekst gevonden.'),el('p','hint','LRCLIB heeft voor dit nummer geen getimede tekst.'));return d}
+ const end=Math.max(x.duration||0,L.at(-1).at+4),box=el('div','lines'),ps=L.map(l=>el('p','',l.txt||'♪')),bar=el('div','play'),btn=el('button','','▶'),rng=el('input'),tm=el('span');
+ rng.type='range';rng.min=0;rng.max=Math.ceil(end);rng.step='any';rng.value=0;rng.ariaLabel='Positie in het nummer';btn.ariaLabel='Afspelen';box.append(...ps);bar.append(btn,rng,tm);d.append(bar,box,el('p','hint','Er speelt geen geluid: start het nummer zelf en druk tegelijk op afspelen. Klik op een regel om daarheen te springen.'));
+ let pos=0,t0=0,on=false,raf=0,cur=-1;
+ const paint=()=>{tm.textContent=mmss(pos)+' / '+mmss(end);rng.value=pos;let i=-1;for(let k=0;k<L.length&&L[k].at<=pos+.05;k++)i=k;if(i!==cur){ps[cur]?.classList.remove('now');cur=i;const p=ps[i];if(p){p.classList.add('now');box.scrollTo({top:p.offsetTop-box.offsetTop-box.clientHeight/2+p.offsetHeight/2,behavior:'smooth'})}}};
+ const tick=()=>{pos=Math.min(end,(performance.now()-t0)/1000);paint();if(pos>=end){stop();pos=0;return}raf=requestAnimationFrame(tick)};
+ const stop=()=>{on=false;cancelAnimationFrame(raf);btn.textContent='▶';btn.ariaLabel='Afspelen';if(songNow===ctl)songNow=null};
+ const start=()=>{if(songNow&&songNow!==ctl)songNow.stop();songNow=ctl;on=true;t0=performance.now()-pos*1000;btn.textContent='❚❚';btn.ariaLabel='Pauzeren';tick()};
+ const seek=s=>{pos=Math.max(0,Math.min(end,s));t0=performance.now()-pos*1000;paint()};const ctl={stop};
+ btn.onclick=()=>on?stop():start();rng.oninput=()=>seek(+rng.value);ps.forEach((p,i)=>p.onclick=()=>{seek(L[i].at);if(!on)start()});paint();return d}
 function on(e){
  if(e.t==='request'){newTurn(e.text);return}
  const t=turn;if(!t)return;
@@ -117,6 +168,7 @@ function on(e){
  if(e.t==='note'){const ls=e.text.split('\n'),d=el(ls.length>2?'details':'div','note '+e.level);if(ls.length>2){d.open=e.action==='run';d.append(el('summary','',ls[0]),el('pre','',ls.slice(1).join('\n')))}else inline(e.text,d);t.log.append(d)}
  if(e.t==='task'){t.tasks[e.task.id]=e.task;todo(t)}
  if(e.t==='files')files(t,e.files);
+ if(e.t==='song'&&e.song&&!t.songs.has(e.song.id)){t.songs.add(e.song.id);t.media.append(song(e.song))}
  if(e.t==='approve'){const d=asks[e.id]=el('div','ask'),y=el('button','pri','Uitvoeren'),n=el('button','','Weigeren');y.onclick=()=>post('/api/approve',{id:e.id,ok:true});n.onclick=()=>post('/api/approve',{id:e.id,ok:false});d.append(el('strong','',e.bg?'Mag dit op de achtergrond draaien?':'Mag dit commando draaien?'),el('pre','',e.cmd),y,' ',n);d.dataset.ask=1;t.end.append(d)}
  if(e.t==='approved'){const d=asks[e.id];if(d)d.remove();const n=el('div','note',(e.ok?'Toegestaan: ':'Geweigerd: ')+(d?d.querySelector('pre').textContent:''));t.log.append(n)}
  if(e.t==='end'){t.work.classList.remove('run');t.end.replaceChildren();const k=Object.keys(t.tasks).length;t.sum.textContent=k?`${e.ok?'Klaar':'Niet afgerond'}, ${k} ${k===1?'stap':'stappen'}`:'Bekijk wat de AI schreef';t.work.open=false;
@@ -127,12 +179,17 @@ function busyUi(){const b=!!active&&active===chat;$('go').replaceChildren(svg(ac
  if(!b&&turn&&turn.work.classList.contains('run')){turn.work.classList.remove('run');turn.sum.textContent='Afgebroken';turn.end.querySelectorAll('[data-ask]').forEach(x=>x.remove())}
  if(active&&!b)foot('Er loopt een opdracht in een andere chat');else if($('foot').textContent.startsWith('Er loopt een'))foot()}
 const FOL='M3 6h6l2 2h10v11H3z',PLUS='M12 5v14M5 12h14';
-function askDel(h,t,sub,fn){$('delh').textContent=h;$('deltxt').textContent=t;$('delsub').textContent=sub;$('delyes').onclick=()=>{$('ddel').close();fn()};$('ddel').showModal()}
+function askDel(h,t,sub,fn,yes){$('delyes').textContent=yes||'Verwijderen';$('delh').textContent=h;$('deltxt').textContent=t;$('delsub').textContent=sub;$('delyes').onclick=()=>{$('ddel').close();fn()};$('ddel').showModal()}
 function editProject(p){$('prjt').textContent=p?'Project bewerken':'Nieuw project';$('pname').value=p?p.name:'';$('pins').value=p?p.instructions:'';$('pfolder').value=p?p.folder:'';$('prjerr').textContent='';$('pdel').hidden=!p;
  $('psave').onclick=async()=>{const j=await post('/api/project/save',{id:p?p.id:'',name:$('pname').value,instructions:$('pins').value,folder:$('pfolder').value});if(j){$('dprj').close();if(!p){project=j.id;newChat(j.id)}}};
  $('pdel').onclick=()=>{$('dprj').close();askDel('Project verwijderen?',p.name,'De instructies verdwijnen. De chats blijven als losse chats bestaan, en je bestanden blijven staan.',async()=>{if(await post('/api/project/delete',{id:p.id})&&project===p.id){project='';if(!chat)newChat()}})};$('dprj').showModal()}
 $('pno').onclick=()=>$('dprj').close();
-$('openf').onclick=()=>post('/api/open',{chat});
+$('openf').onclick=()=>ME.service?showFiles():post('/api/open',{chat});
+const kb=n=>n<1024?n+' B':n<1048576?Math.round(n/1024)+' kB':(n/1048576).toFixed(1)+' MB';
+async function showFiles(){const j=await get('/api/files?chat='+chat);const link=(p,t,c)=>{const a=el('a',c||'',t||p);a.href=j.view+p.split('/').map(encodeURIComponent).join('/');a.target='_blank';a.rel='noopener noreferrer';return a};
+ const site=j.files.find(f=>f.path==='index.html')||j.files.find(f=>/\.html?$/i.test(f.path));$('fsite').replaceChildren(...(site?[link(site.path,'Website openen','pri')]:[]));if(site)$('fsite').style.margin='0 0 14px';
+ $('flist').replaceChildren(...(j.files.length?j.files.map(f=>{const r=el('div','frow');r.append(link(f.path),el('small','',kb(f.size)));return r}):[el('p','mut','Nog geen bestanden.')]));$('dfiles').showModal()}
+$('fclose').onclick=()=>$('dfiles').close();
 function where(){$('openf').hidden=!chat;const p=projects.find(x=>x.id===project);$('where').textContent=p&&chat?p.name:'';$('htitle').textContent=p?p.name:'Waar zullen we mee beginnen?';$('ideas').hidden=!!p;$('pinfo').hidden=!p;if(p){const b=el('button','',p.instructions?'Instructies bewerken':'Instructies toevoegen');b.onclick=()=>editProject(p);$('pinfo').replaceChildren(el('p','',p.instructions?p.instructions.slice(0,320)+(p.instructions.length>320?'...':''):'Dit project heeft nog geen instructies.'),b)}}
 function chatRow(c,sub){const r=el('div','ci'+(c.id===chat?' on':'')+(sub?' sub':'')),o=el('button','o',c.title),n=el('button','x'),x=el('button','x');o.title=c.title;o.onclick=()=>openChat(c.id);n.ariaLabel='Naam wijzigen';n.append(svg(PEN));n.onclick=()=>{const t=prompt('Nieuwe naam',c.title);if(t)post('/api/rename',{chat:c.id,title:t})};x.ariaLabel='Verwijderen';x.append(svg(TR));x.onclick=()=>askDel('Chat verwijderen?',c.title,'Dit kan niet ongedaan worden gemaakt. Je bestanden blijven staan.',async()=>{if(await post('/api/delete',{chat:c.id})&&chat===c.id)newChat(project)});if(c.id===active)r.append(el('span','live'));r.append(o,n,x);return r}
 function drawList(){const day=864e5,now=new Date().setHours(0,0,0,0),grp=u=>u>=now?'Vandaag':u>=now-day?'Gisteren':u>=now-7*day?'Afgelopen week':'Ouder';let g='';const out=[];const ph=el('div','ph'),pl=el('button');pl.ariaLabel='Nieuw project';pl.title='Nieuw project';pl.append(svg(PLUS));pl.onclick=()=>editProject();ph.append(el('h2','','Projecten'),pl);out.push(ph);
@@ -160,11 +217,11 @@ let pref={provider:'',per:{}};
 const mine=()=>pref.per[$('prov').value]||{};
 function keepPref(v={}){const id=$('prov').value;pref.provider=id;pref.per[id]={...pref.per[id],...v};return post('/api/prefs',{provider:id,...v})}
 async function warm(){const n=$('model').value;if($('prov').value!=='ollama'||active||!n)return;foot('Model laden: '+n);const w=await post('/api/warm',{model:n});if($('foot').textContent==='Model laden: '+n){foot();if(w&&w.warn)foot(w.warn)}}
-async function showProv(){const id=$('prov').value,p=provs.find(x=>x.id===id),opt=t=>{const o=el('option','',t);o.value='';$('model').replaceChildren(o)};$('cloud').hidden=id==='ollama';$('urlbox').hidden=!p.custom;$('url').value=p.custom?p.url:'';$('src').textContent=p.source?'('+p.source+')':'';$('warncloud').hidden=p.local;$('key').value='';$('seterr').textContent='';$('typed').value=mine().typed||'';$('max').value=mine().max??localStorage.max??6;foot();
- if((!p.local&&!p.hasKey&&!p.custom)||(p.custom&&!p.url)){opt('Stel '+p.name+' in');return}opt('Modellen laden');
+async function showProv(){const id=$('prov').value,p=provs.find(x=>x.id===id),opt=t=>{const o=el('option','',t);o.value='';$('model').replaceChildren(o)};$('cloud').hidden=id==='ollama'||LIMITED||!!p.bundle;$('bundlebox').hidden=!p.bundle||LIMITED;if(p.bundle&&!LIMITED)drawBundle();$('urlbox').hidden=!p.custom;$('url').value=p.custom?p.url:'';$('src').textContent=p.source?'('+p.source+')':'';$('warncloud').hidden=p.local;$('key').value='';$('seterr').textContent='';$('typed').value=mine().typed||'';$('max').value=mine().max??localStorage.max??6;foot();
+ if((!p.local&&!p.hasKey&&!p.custom)||(p.custom&&!p.url)){opt(p.bundle?'Stel de bundel in bij Instellingen':'Stel '+p.name+' in');return}opt('Modellen laden');
  let m;try{m=await get('/api/models?provider='+id)}catch{m={error:'De app reageert niet.'}}if($('prov').value!==id)return;if(m.error){opt('Geen verbinding');oops(m.error);return}
  if(!m.length){opt($('typed').value||'Typ een modelnaam bij Instellingen');return}
- $('model').replaceChildren(...m.map(x=>{const o=el('option','',x.name+(x.gb?` (${x.gb} GB${x.small?', te klein voor taken':''})`:''));o.value=x.name;return o}));
+ $('model').replaceChildren(...m.map(x=>{const o=el('option','',(x.label||x.name)+(x.gb?` (${x.gb} GB${x.small?', te klein voor taken':''})`:''));o.value=x.name;return o}));
  const want=mine().typed||mine().model||localStorage['model:'+id];
  if(mine().typed&&!m.some(x=>x.name===want)){const o=el('option','',mine().typed);o.value=mine().typed;$('model').prepend(o)}
  const pick=id==='ollama'&&(m.find(x=>x.name==='qwen3:4b')||m.find(x=>!x.small));if(want&&[...$('model').options].some(o=>o.value===want))$('model').value=want;else if(pick)$('model').value=pick.name;if(id==='ollama')warm()}
@@ -174,11 +231,49 @@ $('max').onchange=()=>keepPref({max:+$('max').value});
 $('prov').onchange=()=>{keepPref();showProv()};
 async function saveKey(k){const id=$('prov').value,p=provs.find(x=>x.id===id),b={provider:id};if(p.custom)b.url=$('url').value.trim();if(k!=null){b.key=k;b.save=$('keep').checked}if(await post('/api/key',b)){provs=(await get('/api/providers')).list;showProv()}}
 $('savekey').onclick=()=>saveKey($('key').value.trim()||null);$('delkey').onclick=()=>saveKey('');
-get('/api/providers').then(r=>{const p=provs=r.list;pref=r.prefs;$('prov').replaceChildren(...p.map(x=>{const o=el('option','',x.name);o.value=x.id;return o}));const lp=pref.provider||localStorage.prov;if(p.some(x=>x.id===lp))$('prov').value=lp;showProv()});
+function boot(){
+get('/api/providers').then(r=>{const p=provs=r.list;pref=r.prefs;bund=r.bundle||[];$('prov').replaceChildren(...p.map(x=>{const o=el('option','',x.name);o.value=x.id;return o}));const lp=pref.provider||localStorage.prov;if(p.some(x=>x.id===lp))$('prov').value=lp;showProv()});
 let first=true,gone=false;const es=new EventSource('/api/events?t='+T);
 es.onmessage=m=>{const e=JSON.parse(m.data);if(e.t==='state'){list=e.chats;projects=e.projects;sysText=e.system;if(project&&!projects.some(p=>p.id===project))project='';active=e.active;procs=e.procs;if(first){first=false;if(list.some(c=>c.id===localStorage.chat))openChat(localStorage.chat)}else if(gone&&chat)openChat(chat);gone=false;drawList();where();drawProcs();busyUi();return}
  if(loading){queue.push(e);return}if(e.chat!==chat||e.seq<=seq)return;seq=e.seq;stick(()=>on(e))};
 // na een herstart van de app is een nieuw token nodig
 es.onerror=()=>{gone=true;oops('Verbinding verbroken, opnieuw verbinden');if(es.readyState===2)setTimeout(()=>location.reload(),2000)};
-busyUi();
+busyUi()}
+// De bundel: aanbieders met elk een model, op volgorde.
+let bund=[];const models={};
+async function modelsOf(id){if(!models[id]){try{const m=await get('/api/models?provider='+id);models[id]=Array.isArray(m)?m.map(x=>x.name):[]}catch{models[id]=[]}}return models[id]}
+function drawBundle(){$('blist').replaceChildren(...bund.map((m,i)=>{const r=el('div','brow'),ps=el('select'),mi=el('input'),dl=el('datalist'),up=el('button','','↑'),rm=el('button','','✕');
+ ps.append(...provs.filter(x=>!x.bundle).map(x=>{const o=el('option','',x.name);o.value=x.id;return o}));ps.value=m.provider;ps.ariaLabel='Aanbieder '+(i+1);
+ dl.id='bdl'+i;mi.setAttribute('list',dl.id);mi.value=m.model;mi.placeholder='Model';mi.ariaLabel='Model '+(i+1);mi.spellcheck=false;modelsOf(m.provider).then(n=>dl.replaceChildren(...n.map(v=>{const o=el('option');o.value=v;return o})));
+ ps.onchange=()=>{m.provider=ps.value;m.model='';drawBundle()};mi.oninput=()=>{m.model=mi.value.trim()};
+ up.ariaLabel='Hoger';up.title='Eerder proberen';up.disabled=!i;up.onclick=()=>{[bund[i-1],bund[i]]=[bund[i],bund[i-1]];drawBundle()};rm.ariaLabel='Weghalen';rm.onclick=()=>{bund.splice(i,1);drawBundle()};
+ r.append(el('span','mut',i+1+'.'),ps,mi,dl,up,rm);r.firstChild.style.margin='0';return r}));if(!bund.length)$('blist').append(el('p','mut','Nog geen aanbieders in de bundel.'))}
+$('badd').onclick=()=>{const used=new Set(bund.map(m=>m.provider)),next=provs.find(x=>!x.bundle&&x.hasKey&&!x.local&&!used.has(x.id))||provs.find(x=>!x.bundle);bund.push({provider:next.id,model:''});drawBundle()};
+$('bsave').onclick=async()=>{const j=await post('/api/bundle',{members:bund});if(j){bund=j.bundle;provs=(await get('/api/providers')).list;$('seterr').textContent='';showProv()}};
+// Inloggen, account en beheer (servicemodus).
+function showLogin(){let reg=ME.setup;const draw=()=>{$('lsub').textContent=ME.setup?'Maak het eerste account. Dat wordt de beheerder van deze service.':reg?(ME.open?'Maak een account.':'Maak een account met de uitnodigingscode die je kreeg.'):'Log in om verder te gaan.';$('linvbox').hidden=!reg||ME.setup;$('lgo').textContent=reg?'Account maken':'Inloggen';$('lswitch').textContent=reg?'Ik heb al een account':'Account maken';$('lswitch').hidden=ME.setup;$('lpw').autocomplete=reg?'new-password':'current-password';$('lerr').textContent=''};
+ $('lswitch').onclick=()=>{reg=!reg;draw()};
+ $('lform').onsubmit=async e=>{e.preventDefault();$('lgo').disabled=true;let j;try{j=await(await fetch(reg?'/api/register':'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:$('lname').value,password:$('lpw').value,invite:$('linv').value})})).json()}catch{j={error:'De service reageert niet.'}}$('lgo').disabled=false;if(j.error){$('lerr').textContent=j.error;$('lpw').select()}else location.reload()};
+ draw();$('login').hidden=false;$('lname').focus()}
+async function drawAdmin(){const j=await get('/api/admin');if(j.error){oops(j.error);return}$('aopen').checked=j.open;
+ $('ausers').replaceChildren(...j.users.map(x=>{const r=el('div','urow'),n=el('b','',x.name);n.append(el('small','',x.admin?'beheerder':''));r.append(n);if(x.id!==j.me){const a=el('button','',x.admin?'Geen beheerder':'Maak beheerder'),d=el('button','','Verwijderen');a.onclick=async()=>{if(await post('/api/admin/admin',{id:x.id,admin:!x.admin}))drawAdmin()};d.onclick=()=>askDel('Account verwijderen?',x.name,'Het account en de chats verdwijnen en dit kan niet ongedaan worden gemaakt. De bestanden van '+x.name+' blijven op de server staan.',async()=>{if(await post('/api/admin/delete',{id:x.id}))drawAdmin()});r.append(a,d)}else r.append(el('small','mut','dit ben jij'));return r}))}
+if(ME.service&&ME.user){$('acct').hidden=false;$('who').textContent='Ingelogd als '+ME.user.name+(ME.user.admin?', beheerder':'');$('badm').hidden=!ME.user.admin;
+ $('bout').onclick=async()=>{if(await post('/api/logout'))location.reload()};
+ $('bpw').onclick=()=>{for(const k of['pwold','pwnew','pwnew2','pwerr'])$(k).value=$(k).textContent='';$('dpw').showModal()};$('pwno').onclick=()=>$('dpw').close();
+ $('pwgo').onclick=async()=>{if($('pwnew').value!==$('pwnew2').value){$('pwerr').textContent='De twee nieuwe wachtwoorden zijn niet gelijk.';return}if(await post('/api/password',{old:$('pwold').value,password:$('pwnew').value})){$('dpw').close();location.reload()}};
+ $('badm').onclick=()=>{$('admerr').textContent='';$('acode').textContent='';drawAdmin();$('dadm').showModal()};$('aclose').onclick=()=>$('dadm').close();
+ $('aopen').onchange=()=>post('/api/admin/open',{open:$('aopen').checked});
+ $('ainv').onclick=async()=>{const j=await post('/api/admin/invite');if(j)$('acode').textContent=j.code}}
+if(LIMITED){$('folder').parentElement.hidden=true;$('auto').parentElement.hidden=true}
+if(ME.service){$('openf').title='Bestanden';$('openf').ariaLabel='Bestanden van deze chat'}
+// Modus kiezen bij de eerste start, en later wisselen bij Instellingen.
+async function setUse(m){const j=await post('/api/mode',{mode:m});if(!j)return false;if((m==='service')===!!ME.service)return true;
+ $('choose').hidden=false;$('choose').firstChild.replaceChildren(el('h1','',m==='service'?'Service starten':'Terug naar alleen voor jou'),el('p','mut','Even geduld, de app start opnieuw op.'));
+ for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,500));try{if((await fetch('/',{cache:'no-store'})).ok){location.reload();return true}}catch{}}location.reload();return true}
+if(ME.choose){$('choose').hidden=false;$('cself').onclick=async()=>{if(await setUse('personal'))$('choose').hidden=true};$('csvc').onclick=()=>setUse('service');$('cself').focus()}
+if(!ME.service&&!ME.forced){$('usebox').hidden=false;$('usetxt').textContent='Deze app is nu alleen voor jou, op deze pc.';$('usebtn').textContent='Als service instellen';
+ $('usebtn').onclick=()=>askDel('Als service instellen?','Mensen kunnen dan via het netwerk een account maken en inloggen. Het eerste account dat je maakt wordt beheerder.','Je eigen chats blijven bewaard en komen terug als je weer overschakelt naar alleen voor jou. Windows kan vragen of de app het netwerk mag gebruiken.',()=>{$('dset').close();setUse('service')},'Als service instellen')}
+if(ME.service&&ME.user?.admin&&ME.here){$('usebox').hidden=false;$('usetxt').textContent='Deze app draait als service voor anderen.';$('usebtn').textContent='Terug naar alleen voor mij';
+ $('usebtn').onclick=()=>askDel('Terug naar alleen voor jou?','De service stopt: anderen kunnen niet meer inloggen. Hun accounts en chats blijven bewaard.','Je kunt later weer overschakelen naar een service.',()=>{$('dset').close();setUse('personal')},'Terugzetten')}
+if(ME.service&&!ME.user)showLogin();else boot();
 </script></body></html>

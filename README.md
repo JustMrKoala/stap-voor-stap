@@ -9,6 +9,7 @@ Een lokale AI app die ook met kleine modellen betrouwbaar werkt. Het model mag n
 - Gereedschappen: zoeken op internet, een pagina lezen, zoeken binnen een pagina (zoals Ctrl+F) en rekenen.
 - De app opent zelf het best passende zoekresultaat, zodat ook een klein model meteen de juiste pagina heeft.
 - Elk antwoord op een feitenvraag wordt gecontroleerd. Een controleur moet elke bewering letterlijk uit de bron citeren, en de app zoekt dat citaat op. Getallen moeten in de bron staan, in de juiste volgorde en bij de juiste naam.
+- Songteksten haalt de chat op uit [LRCLIB](https://lrclib.net), met album en duur. Bij een bouwopdracht (bijvoorbeeld een karaokepagina) krijgt de ontwerper ook de getimede tekst.
 - Lukt dat niet, dan zegt de app eerlijk dat hij het niet kon onderbouwen, in plaats van een verzonnen antwoord te geven.
 - Bronnen staan onder het antwoord.
 
@@ -41,6 +42,41 @@ powershell -ExecutionPolicy Bypass -File app\start.ps1
 ```
 
 De browser opent vanzelf op http://127.0.0.1:4242. Kies bij Instellingen een aanbieder en model. Zonder eigen map krijgt elke chat een eigen map in `projects`.
+
+## Bundel: meerdere aanbieders samen
+
+Kies bij Instellingen de aanbieder "Bundel (doorschakelen)" en zet er aanbieders in, elk met een model, op volgorde. De app probeert de eerste. Zit die aan zijn limiet, geeft hij een storing of is het verzoek te groot, dan neemt de volgende het meteen over, zonder te wachten. Een aanbieder die net een limiet gaf, slaat de bundel even over. Zo tellen bijvoorbeeld de gratis limieten van Groq, Cerebras en OpenRouter bij elkaar op.
+
+## Servicemodus: je eigen AI service
+
+Bij de eerste start vraagt de app of je hem voor jezelf gebruikt of als service voor anderen. Later wissel je dat bij Instellingen. Terugzetten naar alleen voor jou kan de beheerder alleen op de pc waar de service draait. Alleen voor jou betekent: alleen op deze pc, zonder account. Als service wordt de app een site waar mensen een account maken en inloggen.
+
+Je kunt de keuze ook vastzetten:
+
+```powershell
+$env:SERVICE='1'; node app\server.mjs
+```
+
+Of met de exe: `StapVoorStap.exe --service`. Met `SERVICE=0` ligt de app vast op alleen voor jou. Een vastgezette keuze kun je niet bij Instellingen wijzigen.
+
+- **Beheerder:** het eerste account wordt beheerder. Die stelt de aanbieders, sleutels en de bundel in, bepaalt of iedereen een account mag maken of alleen met een uitnodigingscode, en kan accounts verwijderen of beheerder maken.
+- **Gebruikers:** elke gebruiker heeft eigen chats, projecten, systeemprompt en een eigen map. Gebruikers zien alleen aanbieders die de beheerder heeft ingesteld, nooit de sleutels.
+- **Geen commando's:** in de codemodus kunnen gebruikers bestanden laten maken en wijzigen, maar er draaien nooit commando's of servers op de server. Met de knop Bestanden bekijken ze hun bestanden, en een gemaakte website openen ze afgeschermd van de app.
+- **Veiligheid:** wachtwoorden worden met scrypt opgeslagen, sessies in een cookie die scripts niet kunnen lezen, en na vijf foute pogingen moet je steeds langer wachten.
+
+Instellingen via omgevingsvariabelen:
+
+| Variabele | Betekenis | Standaard |
+|---|---|---|
+| `PORT` | poort | 4242 |
+| `HOST` | adres waarop hij luistert | 0.0.0.0 in de servicemodus |
+| `MAX_RUNS` | opdrachten tegelijk, voor alle gebruikers samen | 2 |
+| `DATA_DIR` | accounts, chats en instellingen | `%APPDATA%\stap-voor-stap` |
+| `PROJECTS_DIR` | bestanden van de gebruikers | map `projects` |
+| `TRUST_PROXY` | `1` achter een reverse proxy, voor het echte IP adres en https | uit |
+| `COOKIE_SECURE` | `1` om de cookie alleen over https te sturen | uit |
+
+Zet de service achter een reverse proxy met https (bijvoorbeeld Caddy of nginx) voordat je hem op internet zet. Sleutels versleuteld bewaren werkt alleen op Windows. Op Linux geef je ze mee als omgevingsvariabele, zoals `GROQ_API_KEY`.
 
 ## Privacy en veiligheid
 

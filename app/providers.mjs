@@ -31,6 +31,7 @@ export const PROVIDERS = {
   moonshot: p('Moonshot', 'https://api.moonshot.ai/v1', 'MOONSHOT_API_KEY'),
   zai: p('Z.ai', 'https://api.z.ai/api/paas/v4', 'ZAI_API_KEY'),
   custom: p('Andere (OpenAI compatibel)', '', null, { custom: true }),
+  bundel: { name: 'Bundel (doorschakelen)', kind: 'bundle' },
 };
 export const KEY_ENVS = Object.values(PROVIDERS).map(x => x.env).filter(Boolean);
 
@@ -44,6 +45,22 @@ const ps = (script, input) => {
   if (r.status !== 0 || !r.stdout.trim()) throw new Error('Versleutelen met Windows is niet gelukt.');
   return r.stdout.trim();
 };
+// De bundel: aanbieders met elk een model, op volgorde. Lukt de eerste niet, dan neemt de volgende het over.
+const BFILE = path.join(process.env.DATA_DIR || path.join(process.env.APPDATA || os.homedir(), 'stap-voor-stap'), 'bundel.json');
+let members = [];
+try { members = JSON.parse(fs.readFileSync(BFILE, 'utf8')).members || []; } catch {}
+export const bundle = () => members.map(m => ({ ...m }));
+export function setBundle(list) {
+  if (!Array.isArray(list) || list.length > 12) throw new Error('Een bundel heeft hoogstens 12 leden.');
+  const out = list.map(m => ({ provider: String(m?.provider || ''), model: String(m?.model || '').trim().slice(0, 200) }));
+  for (const m of out) {
+    if (!PROVIDERS[m.provider] || m.provider === 'bundel') throw new Error('Onbekende aanbieder in de bundel.');
+    if (!m.model) throw new Error(`Kies een model voor ${PROVIDERS[m.provider].name} in de bundel.`);
+  }
+  members = out; fs.mkdirSync(path.dirname(BFILE), { recursive: true }); fs.writeFileSync(BFILE + '.tmp', JSON.stringify({ members }, null, 1)); fs.renameSync(BFILE + '.tmp', BFILE);
+}
+const cool = new Map();  // lid -> tijdstip waarop het weer mag
+const tag = m => m.provider + '|' + m.model;
 const store = () => { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(disk)); };
 function getKey(id) {
   if (keys.has(id)) return keys.get(id);
@@ -53,7 +70,7 @@ function getKey(id) {
   return process.env[PROVIDERS[id].env] || '';
 }
 export function setKey(id, key, save) {
-  if (!PROVIDERS[id] || PROVIDERS[id].kind === 'ollama') throw new Error('Onbekende aanbieder.');
+  if (!PROVIDERS[id] || ['ollama', 'bundle'].includes(PROVIDERS[id].kind)) throw new Error('Onbekende aanbieder.');
   key = String(key || '').trim();
   if (/[^\x21-\x7e]/.test(key)) throw new Error('De sleutel bevat ongeldige tekens.');
   if (key) keys.set(id, key); else keys.delete(id);
@@ -69,9 +86,9 @@ export function setUrl(url) {
   if (disk.custom?.url !== url) { keys.delete('custom'); disk.custom = { url }; store(); }
 }
 // Een eigen adres op deze pc is ook lokaal: dan het precieze schema sturen en de lokale aanpak gebruiken.
-export const isLocal = id => !!PROVIDERS[id]?.local || (!!PROVIDERS[id]?.custom && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.test(disk.custom?.url || ''));
-export const list = () => Object.entries(PROVIDERS).map(([id, x]) => ({ id, name: x.name, local: isLocal(id), custom: !!x.custom, url: x.custom ? disk.custom?.url || '' : x.url,
-  hasKey: keys.has(id) || !!disk[id]?.key || !!process.env[x.env], source: keys.has(id) && !disk[id]?.key ? 'alleen deze sessie' : disk[id]?.key ? 'versleuteld bewaard' : process.env[x.env] ? 'uit ' + x.env : '' }));
+export const isLocal = id => id === 'bundel' ? members.some(m => isLocal(m.provider)) : !!PROVIDERS[id]?.local || (!!PROVIDERS[id]?.custom && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.test(disk.custom?.url || ''));
+export const list = () => Object.entries(PROVIDERS).map(([id, x]) => ({ id, name: x.name, local: isLocal(id), custom: !!x.custom, bundle: id === 'bundel', url: x.custom ? disk.custom?.url || '' : x.url || '',
+  hasKey: id === 'bundel' ? members.length > 0 : keys.has(id) || !!disk[id]?.key || !!process.env[x.env], source: keys.has(id) && !disk[id]?.key ? 'alleen deze sessie' : disk[id]?.key ? 'versleuteld bewaard' : process.env[x.env] ? 'uit ' + x.env : '' }));
 
 function endpoint(id) {
   const x = PROVIDERS[id]; if (!x) throw new Error('Onbekende aanbieder.');
@@ -86,6 +103,7 @@ function endpoint(id) {
 const hide = (s, key) => (key ? s.split(key).join('***') : s).slice(0, 400);
 
 export async function models(id) {
+  if (id === 'bundel') return members.length ? [{ name: 'bundel', label: 'Bundel: ' + members.map(m => PROVIDERS[m.provider]?.name.replace(/ \(.*\)$/, '') + ' ' + m.model.split('/').pop()).join(', ') }] : [];
   if (id === 'ollama') {
     let j; try { j = await (await fetch(OLLAMA + '/api/tags')).json(); } catch { throw new Error('Ollama is niet bereikbaar. Start Ollama en ververs de pagina.'); }
     return j.models.filter(m => m.size > 1e6 && !/embed/i.test(m.name)).map(m => ({ name: m.name, gb: (m.size / 1e9).toFixed(1), small: /M$/.test(m.details?.parameter_size || '') || parseFloat(m.details?.parameter_size) < 1.5 }));
@@ -125,7 +143,29 @@ export const tooLarge = (name, limit, need) => Object.assign(new Error(`${name}:
 const quirks = new Map();  // wat een model niet aankan, een keer leren
 const sleep = (ms, signal) => new Promise((res, rej) => { const t = setTimeout(res, ms); signal.addEventListener('abort', () => { clearTimeout(t); rej(signal.reason); }, { once: true }); });
 
-export async function* chat({ provider = 'ollama', model, messages, schema, temp, max, signal, note }) {
+export async function* chat(o) {
+  if (o.provider !== 'bundel') { yield* chatOne(o); return; }
+  if (!members.length) throw new Error('De bundel is leeg. Voeg bij Instellingen aanbieders toe.');
+  const now = Date.now(), free = members.filter(m => !(cool.get(tag(m)) > now));
+  // Zitten ze allemaal in de wacht, probeer dan eerst de lid die het eerst weer mag.
+  const order = free.length ? free : [...members].sort((a, b) => cool.get(tag(a)) - cool.get(tag(b)));
+  let last;
+  for (const [i, m] of order.entries()) {
+    const more = i < order.length - 1; let started = false;
+    try {
+      for await (const c of chatOne({ ...o, provider: m.provider, model: m.model, quick: more })) { started = true; yield c; }
+      cool.delete(tag(m)); return;
+    } catch (e) {
+      if (started || o.signal?.aborted) throw e;
+      last = e;
+      // Te groot is een eigenschap van dit verzoek, geen storing: geen wachttijd.
+      if (!e.tooLarge) cool.set(tag(m), Date.now() + 1000 * (e.retryAfter || (/weigert/.test(e.message) ? 600 : 60)));
+      if (more) o.note?.(`${PROVIDERS[m.provider].name} (${m.model}) lukte niet: ${e.message.slice(0, 160)} Verder met ${PROVIDERS[order[i + 1].provider].name} (${order[i + 1].model}).`);
+    }
+  }
+  throw last;
+}
+async function* chatOne({ provider = 'ollama', model, messages, schema, temp, max, signal, note, quick }) {
   if (provider === 'ollama') {
     const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal, body: JSON.stringify({ model, messages, format: schema, stream: true, think: false, keep_alive: '15m', options: { num_ctx: NUM_CTX, temperature: temp, num_predict: max } }) });
     if (!r.ok) throw new Error('Ollama: ' + (await r.text()).slice(0, 300));
@@ -170,9 +210,11 @@ export async function* chat({ provider = 'ollama', model, messages, schema, temp
     }
     // Daglimiet: wachten heeft geen zin, zeg duidelijk hoe lang het duurt.
     const day = r.status === 429 && err.match(/per day[\s\S]*?try again in ((?:\d+h)?(?:\d+m)?(?:[\d.]+s)?)/i);
-    if (day) throw new Error(`${x.name}: de daglimiet voor ${model} is bereikt. Weer beschikbaar over ${day[1].replace(/\.\d+s$/, 's').replace('h', ' uur ').replace('m', ' min ').replace(/(\d+)s$/, '$1 s').trim()}. Kies zolang een ander model.`);
+    if (day) throw Object.assign(new Error(`${x.name}: de daglimiet voor ${model} is bereikt. Weer beschikbaar over ${day[1].replace(/\.\d+s$/, 's').replace('h', ' uur ').replace('m', ' min ').replace(/(\d+)s$/, '$1 s').trim()}. Kies zolang een ander model.`), { retryAfter: (+(day[1].match(/(\d+)h/) || [0, 0])[1] * 3600) + (+(day[1].match(/(\d+)m/) || [0, 0])[1] * 60) + parseFloat(day[1].match(/([\d.]+)s/)?.[1] || 0) || 3600 });
     if ((r.status === 429 || r.status >= 500) && waits < 5) {
       const wait = Math.max(1, parseFloat(r.headers.get('retry-after')) || 2 ** ++waits); waits = Math.max(waits, n + 1);
+      // In een bundel niet wachten: de volgende aanbieder neemt het over.
+      if (quick) throw Object.assign(new Error(`${x.name}: ${r.status === 429 ? 'limiet bereikt' : 'storing ' + r.status}.`), { retryAfter: Math.min(3600, Math.max(wait, 30)) });
       if (wait <= 90) { note?.(`${x.name}: ${r.status === 429 ? 'limiet bereikt' : 'storing ' + r.status}, opnieuw over ${Math.ceil(wait)} s.`); await sleep(wait * 1000, signal); continue; }
     }
     if ((r.status === 400 || r.status === 422) && n < 6) {

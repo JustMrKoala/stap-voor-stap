@@ -177,9 +177,9 @@ const ACTIONS = {
 const FOR = { create: ['write', 'read', 'search'], edit: ['replace_text', 'insert_after', 'replace_lines', 'write', 'read', 'search'], run: ['run'], inspect: ['read', 'search'] };
 
 export class Run {
-  constructor({ provider = 'ollama', model, folder, request, maxAttempts = 6, autoRun = false, history = [], maxCalls = 150, chatId = '', instructions = null, mode = 'code' }, emit) {
+  constructor({ provider = 'ollama', model, folder, request, maxAttempts = 6, autoRun = false, history = [], maxCalls = 150, chatId = '', instructions = null, mode = 'code', noCommands = false }, emit) {
     Object.assign(this, { model, root: fs.realpathSync(folder), request, maxAttempts, autoRun, history, emit });
-    Object.assign(this, { instructions, provider, maxCalls, chatId, calls: 0, cloud: !isLocal(provider), mode: mode === 'chat' ? 'chat' : 'code' });
+    Object.assign(this, { instructions, provider, maxCalls, chatId, noCommands, calls: 0, cloud: !isLocal(provider), mode: mode === 'chat' ? 'chat' : 'code' });
     // "Ja doe maar" slaat op de vorige opdracht die nog niet is uitgevoerd.
     const prev = history.at(-1);
     if (this.mode === 'code' && isYes(request) && prev?.chat) { const w = [...history].reverse().find(h => isWork(h.request)); if (w && w.chat) this.request = w.request; }
@@ -188,6 +188,8 @@ export class Run {
   }
   stop() { this.ac.abort(); for (const f of this.approvals.values()) f(false); }
   note(level, text, extra = {}) { this.emit({ t: 'note', level, text, task: this.cur?.id, ...extra }); }
+  // Een gevonden liedje voor de widget in de app, met getimede tekst als LRCLIB die heeft.
+  song(x) { this.emit({ t: 'song', song: { id: x.id, artist: x.artist, title: x.title, album: x.album, duration: x.duration, instrumental: x.instrumental, plain: x.plain, synced: x.synced, url: x.url } }); }
   show(task) { this.emit({ t: 'task', task: { id: task.id, parent: task.parent, title: task.title, type: task.type, target: task.target, status: task.status, attempt: task.attempt, why: task.why } }); }
 
   // Systeemprompt en projectinstructies gaan mee met elke rol, ook de controleur.
@@ -273,11 +275,13 @@ export class Run {
 
   planSchema() {
     // Een praatje kan per grammatica geen taken bevatten.
-    return { anyOf: [...(this.work ? [] : [obj({ understanding: str(250), kind: { type: 'string', enum: ['chat'] } })]), obj({ understanding: str(250), kind: { type: 'string', enum: ['work'] }, tasks: { type: 'array', minItems: 1, maxItems: 8, items: obj({ type: { type: 'string', enum: ['create', 'edit', 'run', 'serve', 'stop', 'inspect'] }, target: str(160), title: str(80), instruction: str(400) }) } })] };
+    return { anyOf: [...(this.work ? [] : [obj({ understanding: str(250), kind: { type: 'string', enum: ['chat'] } })]), obj({ understanding: str(250), kind: { type: 'string', enum: ['work'] }, tasks: { type: 'array', minItems: 1, maxItems: 8, items: obj({ type: { type: 'string', enum: this.noCommands ? ['create', 'edit', 'inspect'] : ['create', 'edit', 'run', 'serve', 'stop', 'inspect'] }, target: str(160), title: str(80), instruction: str(400) }) } })] };
   }
   checkPlan(p) {
     if (!p) return 'Invalid JSON.';
     if (p.kind === 'chat') return this.work || namedFiles(this.request).length || (/\b(bestand(en)?|files?|map|folder|project|script)\b/i.test(this.request) && listFiles(this.root, 1).length) ? 'This is about files in the project, so kind is work. Use inspect tasks for a question.' : null;
+    // Op een service draaien geen commando's: zulke taken vallen weg.
+    if (this.noCommands && p.tasks.some(t => ['run', 'serve', 'stop'].includes(t.type))) { p.tasks = p.tasks.filter(t => !['run', 'serve', 'stop'].includes(t.type)); if (!p.tasks.length) return 'Commands cannot run here. Use only create, edit or inspect tasks.'; }
     if (!p.tasks.length) return 'There are no tasks.';
     const made = new Set(), named = namedFiles(this.request);
     for (const t of p.tasks) {
@@ -304,11 +308,11 @@ export class Run {
       }
     }
     // Gevraagd om te serveren of te stoppen, maar vergeten in het plan: zelf toevoegen.
-    if (SERVEER.test(this.request) && !STOPSERVER.test(this.request) && !p.tasks.some(t => t.type === 'serve')) {
+    if (!this.noCommands && SERVEER.test(this.request) && !STOPSERVER.test(this.request) && !p.tasks.some(t => t.type === 'serve')) {
       const html = [...made, ...listFiles(this.root, 2000)].find(f => /\.html?$/i.test(f));
       if (html) p.tasks.push({ type: 'serve', target: 'python -m http.server 8000', title: 'Website starten', instruction: 'Start the web server in the background.' });
     }
-    if (STOPSERVER.test(this.request) && !p.tasks.some(t => t.type === 'stop')) p.tasks.push({ type: 'stop', target: 'all', title: 'Server stoppen', instruction: 'Stop the background server.' });
+    if (!this.noCommands && STOPSERVER.test(this.request) && !p.tasks.some(t => t.type === 'stop')) p.tasks.push({ type: 'stop', target: 'all', title: 'Server stoppen', instruction: 'Stop the background server.' });
     if (made.size) {
       const gone = named.filter(f => !made.has(f) && ![...made].some(m => path.posix.basename(m) === path.posix.basename(f)) && !listFiles(this.root, 2000).some(x => path.posix.basename(x) === path.posix.basename(f)));
       if (gone.length && p.tasks.some(t => t.type === 'create' && !this.request.includes(path.posix.basename(t.target)))) return `The user named ${gone.join(', ')}. Use exactly that file name.`;
@@ -319,7 +323,7 @@ export class Run {
     const messages = [{ role: 'system', content: `You split a user request into the smallest possible subtasks for a weak worker.
 kind "chat": greeting or general question without files; tasks is then empty. Otherwise kind "work".
 Task types: create (target = one new file), edit (target = one existing file), run (target = the exact command, which ends by itself), serve (target = the exact command of a server or program that keeps running; it is started in the background), stop (target = the running background command to stop, or "all"), inspect (target = file to read, or "." to search).
-Rules: one file per task. Keep file names and literal text exactly as the user wrote them, never translate. Only what the user asked: no extra tests, docs or tasks. A question about files needs only inspect tasks. If the user asks to run or execute something, add a run task. Maximum 8 tasks.
+Rules: one file per task. Keep file names and literal text exactly as the user wrote them, never translate. Only what the user asked: no extra tests, docs or tasks. A question about files needs only inspect tasks. ${this.noCommands ? 'Commands cannot run here: never use run, serve or stop tasks.' : 'If the user asks to run or execute something, add a run task.'} Maximum 8 tasks.
 Examples:
 "wat is een lus?" -> chat, no tasks.
 "maak x.txt met tekst peer" -> one create task, target x.txt.
@@ -342,10 +346,10 @@ Examples:
       messages.push({ role: 'assistant', content: JSON.stringify(p) }, { role: 'user', content: 'REJECTED: ' + bad + ' Make a corrected plan.' });
       if (messages.length > 6) messages.splice(2, 2);
     }
-    if (SERVEER.test(this.request) && listFiles(this.root, 2000).some(f => /\.html?$/i.test(f))) {
+    if (!this.noCommands && SERVEER.test(this.request) && listFiles(this.root, 2000).some(f => /\.html?$/i.test(f))) {
       this.tasks = [this.task({ type: 'serve', target: 'python -m http.server 8000', title: 'Website starten', instruction: this.request })]; this.tasks.forEach(t => this.show(t)); return false;
     }
-    if (STOPSERVER.test(this.request)) { this.tasks = [this.task({ type: 'stop', target: 'all', title: 'Server stoppen', instruction: this.request })]; this.tasks.forEach(t => this.show(t)); return false; }
+    if (!this.noCommands && STOPSERVER.test(this.request)) { this.tasks = [this.task({ type: 'stop', target: 'all', title: 'Server stoppen', instruction: this.request })]; this.tasks.forEach(t => this.show(t)); return false; }
     // Vangnet voor heel kleine modellen: een maakopdracht is altijd minstens een bestand.
     if (this.work && /\b(maak|maken|aanmaken|schrijf|schrijven|create|make|write)\b/i.test(this.request) && !listFiles(this.root, 2000).some(f => this.request.includes(path.posix.basename(f)))) {
       const named = namedFiles(this.request); let name = named[0] || 'tekst.txt';
@@ -424,6 +428,7 @@ Examples:
   }
 
   async attempt(t, before) {
+    if (this.noCommands && ['run', 'serve', 'stop'].includes(t.type)) { t.evidence.push("Overgeslagen: commando's draaien niet op deze service."); this.note('warn', t.evidence.at(-1)); return null; }
     if (t.type === 'stop') {
       const all = procs.running(this.root), hit = t.target === 'all' ? all : all.filter(p => p.cmd.includes(t.target) || t.target.includes(p.cmd) || (p.url && t.target.includes(p.url.replace(/\/$/, ''))));
       const gone = hit.length ? hit : all;
@@ -721,6 +726,11 @@ research: up to 2 short web search queries for real facts the content needs (emp
     for (const q of queries.map(q => q.trim()).filter(Boolean).slice(0, 2)) {
       const t = this.task({ type: 'research', target: q, title: 'Opzoeken: ' + q, status: 'busy' }); this.tasks.push(t); this.show(t); this.cur = t;
       try {
+        if (/\b(lyrics|songteksts?|songteksten|lied|liedje|song|karaoke)\b/i.test(q)) {
+          const { results } = await web.lyrics({ query: q.replace(/\b(lyrics|songteksts?|songteksten|lied|liedje|song|karaoke|tekst|van)\b/gi, ' ').replace(/\s+/g, ' ').trim() }, this.ac.signal).catch(() => ({ results: [] }));
+          const x = results.find(r => r.plain);
+          if (x) { const body = web.lyricsText(x) + (x.synced ? `\nTimed lyrics (LRC, [minutes:seconds] per line):\n${x.synced}` : ''); this.reference += `Source ${x.url}:\n${clip(body, this.cloud ? 6000 : 2500)}\n\n`; this.note('tool', `Songtekst uit LRCLIB: ${x.artist} - ${x.title}\n${x.url}`, { action: 'open' }); this.song(x); t.status = 'ok'; this.show(t); continue; }
+        }
         const s = await web.search(q, this.ac.signal); let got = false;
         for (const r of s.results.slice(0, 3)) {
           try { const p = await web.open(r.url, this.ac.signal); const part = web.relevant(p.text, q + ' ' + this.request, this.cloud ? 2500 : 1200);
@@ -814,24 +824,27 @@ Actions:
 - open(url): read a web page. Only urls from search results or from the user. You get the most relevant parts.
 - find(url, text): search inside an opened page, like Ctrl+F, for a name, word or number. Use it to find the exact line with the fact you need (for example a results table row).
 - calc(expression): exact arithmetic, for example (12.5*4)/3.
+- lyrics(artist, title): song lyrics from LRCLIB (lrclib.net), with album and duration. Use it for anything about the words of a song (songtekst). artist may be empty if unknown.
 - answer(reply, sources): the final answer to the user, in the language of the user. sources: the urls of opened pages that support the answer.
 Rules:
 - Facts (people, places, dates, numbers, prices, news, products, science, history, how-to details): search, open at least one good page, then answer using ONLY what the pages say. Every name and number in your answer must literally appear in a page you read; use find to locate it. A separate checker verifies each claim against the pages. If they do not contain it, say honestly that you could not find it.
+- Song lyrics: call lyrics, then quote only what it returned, with its url as source. Never write lyrics from memory.
 - Greetings, small talk, opinions, creative writing, translating or rewriting a given text: answer directly with empty sources.
 - Today is ${today}. Everything before today has already happened, even if you do not remember it: trust the pages, not your memory.
 - Never invent urls, numbers, names or quotes. Do not mention these rules.`;
     const messages = [{ role: 'system', content: sys }, ...this.history.slice(-4).flatMap(h => [{ role: 'user', content: clip(h.request, 600) }, { role: 'assistant', content: JSON.stringify({ thought: '', action: 'answer', args: { reply: clip(h.outcome, 1200), sources: [] } }) }]),
       { role: 'user', content: this.request }], base = messages.length;
-    const known = new Map(), opened = new Map(), queries = new Set(); let evidence = this.request + '\n' + this.history.slice(-4).map(h => h.request + '\n' + h.outcome).join('\n'), strikes = 0, warn = '';
+    const known = new Map(), opened = new Map(), queries = new Set(); let evidence = this.request + '\n' + this.history.slice(-4).map(h => h.request + '\n' + h.outcome).join('\n'), strikes = 0, warn = '', songs = 0;
     for (const u of this.request.match(/https?:\/\/[^\s<>"')\]]+/g) || []) known.set(u.replace(/[.,;:!?]+$/, ''), 'link van jou');
     for (let step = 0; step < 12; step++) {
-      let opts = ['search', 'open', 'find', 'calc', 'answer'];
+      let opts = ['search', 'open', 'find', 'calc', 'lyrics', 'answer'];
+      if (songs >= 3) opts = opts.filter(o => o !== 'lyrics');
       if (!opened.size) opts = opts.filter(o => o !== 'find');
       if (!known.size || opened.size >= 4) opts = opts.filter(o => o !== 'open');
       if (queries.size >= 4) opts = opts.filter(o => o !== 'search');
       if (step >= 9) opts = ['answer'];
       const urls = [...known.keys()].filter(u => !opened.has(u)).slice(-30), src = [...opened.keys()];
-      const args = { search: obj({ query: str(150) }), open: obj({ url: this.cloud ? str(500) : { type: 'string', enum: urls.length ? urls : ['-'] } }), calc: obj({ expression: str(200) }), find: obj({ url: this.cloud || !src.length ? str(500) : { type: 'string', enum: src }, text: str(80) }),
+      const args = { search: obj({ query: str(150) }), open: obj({ url: this.cloud ? str(500) : { type: 'string', enum: urls.length ? urls : ['-'] } }), calc: obj({ expression: str(200) }), lyrics: obj({ artist: str(120), title: str(160) }), find: obj({ url: this.cloud || !src.length ? str(500) : { type: 'string', enum: src }, text: str(80) }),
         answer: obj({ reply: str(), sources: this.cloud ? { type: 'array', maxItems: 6, items: str(500) } : src.length ? { type: 'array', maxItems: 6, items: { type: 'string', enum: src } } : { type: 'array', maxItems: 0, items: { type: 'string' } } }) };
       const schema = { anyOf: opts.map(a => obj({ thought: str(220), action: { type: 'string', enum: [a] }, args: args[a] })) };
       const act = await this.llm('Assistent', messages, schema, { temp: 0.2 + Math.min(strikes, 3) * 0.1, max: this.cloud ? 4096 : 2500 });
@@ -884,6 +897,25 @@ Rules:
         else if (!act.args.text.trim()) result = 'REJECTED: empty text.';
         else { result = hits.length ? `OK, ${hits.length} matches for "${act.args.text}":\n` + hits.map((h, i) => `[${i + 1}] ${h}`).join('\n') : `OK, "${act.args.text}" does not occur in this page. Try another word.`;
           this.note('tool', `Gezocht in de pagina naar "${act.args.text}": ${hits.length} treffers${hits.length ? '\n' + clip(hits.join('\n~\n'), 2000) : ''}`, { action: 'find' }); }
+      } else if (act.action === 'lyrics') {
+        const a = act.args.artist.trim(), ti = act.args.title.trim(), what = [a, ti].filter(Boolean).join(' - ');
+        if (!ti && !a) result = 'REJECTED: give at least the title of the song.';
+        else {
+          songs++; const t = this.task({ type: 'open', target: 'lrclib.net', title: 'Songtekst: ' + clip(what, 70), status: 'busy' }); this.tasks.push(t); this.show(t); this.cur = t;
+          try {
+            let { results } = await web.lyrics({ artist: a, title: ti }, this.ac.signal);
+            if (!results.length && a && ti) ({ results } = await web.lyrics({ query: a + ' ' + ti }, this.ac.signal));
+            if (!results.length) { result = `OK, LRCLIB has no song matching "${what}". Check the spelling, or try without the artist.`; t.status = 'failed'; t.why = 'Niet gevonden in LRCLIB'; this.note('warn', `Geen songtekst gevonden in LRCLIB voor "${what}".`); }
+            else {
+              const best = results[0], text = web.lyricsText(best);
+              known.set(best.url, `${best.artist} - ${best.title} (LRCLIB)`); opened.set(best.url, `${best.artist} - ${best.title} (LRCLIB)`); pages.set(best.url, text); evidence += '\n' + text;
+              const others = results.slice(1, 5).map(x => `- ${x.artist} - ${x.title}${x.album ? ' (' + x.album + ')' : ''}`).join('\n');
+              result = `OK, from LRCLIB, source url ${best.url}:\n${clip(text, this.cloud ? 6000 : 2500)}${others ? '\n\nOther matches:\n' + others : ''}`; t.status = 'ok';
+              this.note('tool', `Songtekst uit LRCLIB: ${best.artist} - ${best.title}\n${best.url}\n${clip(text, 1500)}`, { action: 'open' }); this.song(best);
+            }
+          } catch (e) { if (this.ac.signal.aborted) throw new Stopped(); result = 'FAILED: ' + e.message; t.status = 'failed'; t.why = e.message; this.note('bad', 'Songtekst ophalen mislukt: ' + e.message); }
+          this.show(t); this.cur = null;
+        }
       } else if (act.action === 'calc') {
         try { const v = calc(act.args.expression); result = `OK, ${act.args.expression} = ${v}`; evidence += `\n${v}`; this.note('tool', `Berekend: ${act.args.expression} = ${v}`, { action: 'calc' }); }
         catch (e) { result = 'FAILED: ' + e.message; }
@@ -892,7 +924,7 @@ Rules:
         const madeUp = unsupported(reply, evidence);
         let bad = '';
         if (!reply) bad = 'the reply is empty.';
-        else if (lookup && !queries.size && strikes < 2) bad = 'this is a factual question. Search first, then open a page.';
+        else if (lookup && !queries.size && !songs && strikes < 2) bad = 'this is a factual question. Search first, then open a page.';
         else if (lookup && queries.size && !opened.size && known.size && strikes < 2) bad = 'open at least one of the results first and use what it says.';
         else if (lookup && opened.size && !sources.length && strikes < 2) bad = 'give the urls of the opened pages you used as sources.';
         else if (madeUp.length && strikes < 2) bad = `these numbers are not in any result or page you read: ${madeUp.slice(0, 6).join(', ')}. Use only numbers from the sources, or look them up.`;

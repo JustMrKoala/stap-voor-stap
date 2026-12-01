@@ -36,7 +36,7 @@ async function get(raw, { signal, headers = {}, form } = {}) {
   for (let hop = 0; ; hop++) {
     const t = AbortSignal.timeout(20000);
     // Wikimedia wil een eerlijke naam van het programma, geen nagedane browser.
-    const ua = /(^|\.)(wikipedia|wikimedia|wiktionary|wikidata)\.org$/i.test(u.hostname) ? WIKI_UA : UA;
+    const ua = /(^|\.)((wikipedia|wikimedia|wiktionary|wikidata)\.org|lrclib\.net)$/i.test(u.hostname) ? WIKI_UA : UA;
     r = await fetch(u, { redirect: 'manual', method: form ? 'POST' : 'GET', body: form ? new URLSearchParams(form) : undefined, signal: signal ? AbortSignal.any([signal, t]) : t,
       headers: { 'user-agent': ua, 'accept-language': 'nl,en;q=0.8', accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5', ...headers } });
     if (r.status === 429 && !retried && !form) { retried = true; if (r.body) await r.body.cancel(); await new Promise(res => setTimeout(res, 1500)); continue; }
@@ -190,3 +190,24 @@ export function relevant(text, query, budget = 3000) {
   for (const i of [...keep].sort((a, b) => a - b)) { out += (i > prev + 1 ? '\n[...]\n' : '\n') + lines[i]; prev = i; }
   return out.trim().slice(0, budget + 400);
 }
+
+// Songteksten uit LRCLIB (lrclib.net): open database met gewone en getimede teksten (LRC).
+const plainOf = s => s.replace(/^\[[\d:.]+\]\s?/gm, '');
+export async function lyrics({ artist = '', title = '', query = '' }, signal) {
+  const params = new URLSearchParams();
+  if (title.trim()) { params.set('track_name', title.trim()); if (artist.trim()) params.set('artist_name', artist.trim()); }
+  else params.set('q', (query || artist).trim());
+  const r = await get('https://lrclib.net/api/search?' + params, { signal, headers: { accept: 'application/json' } });
+  if (r.status !== 200) throw new Error(`LRCLIB gaf ${r.status}.`);
+  let list; try { list = JSON.parse(r.text); } catch { throw new Error('LRCLIB gaf geen geldig antwoord.'); }
+  if (!Array.isArray(list) || !list.length) return { results: [] };
+  // Beste treffer: titel en artiest kloppen, en er is echt tekst.
+  const want = words([artist, title, query].join(' '));
+  const score = x => { const t = (x.trackName + ' ' + x.artistName).toLowerCase(); return want.filter(w => t.includes(w)).length + (x.plainLyrics || x.syncedLyrics ? 2 : 0) + (x.syncedLyrics ? 0.5 : 0) - (x.instrumental ? 3 : 0); };
+  const results = list.slice(0, 20).map(x => ({ id: x.id, artist: x.artistName, title: x.trackName, album: x.albumName, duration: x.duration, instrumental: !!x.instrumental,
+    plain: x.plainLyrics || (x.syncedLyrics ? plainOf(x.syncedLyrics) : ''), synced: x.syncedLyrics || '', url: 'https://lrclib.net/api/get/' + x.id }))
+    .map((x, i) => ({ x, s: score(list[i]) - i * 0.01 })).sort((a, b) => b.s - a.s).map(y => y.x);
+  return { results };
+}
+export const lyricsText = x => `${x.artist} - ${x.title}${x.album ? ` (album: ${x.album})` : ''}${x.duration ? `, ${Math.floor(x.duration / 60)}:${String(Math.round(x.duration % 60)).padStart(2, '0')}` : ''}\n` +
+  (x.instrumental ? 'Instrumental, no lyrics.' : x.plain || 'No lyrics in LRCLIB for this song.');
