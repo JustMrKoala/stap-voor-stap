@@ -68,7 +68,9 @@ export function setUrl(url) {
   // Een sleutel hoort bij een adres: bij een ander adres vervalt hij.
   if (disk.custom?.url !== url) { keys.delete('custom'); disk.custom = { url }; store(); }
 }
-export const list = () => Object.entries(PROVIDERS).map(([id, x]) => ({ id, name: x.name, local: !!x.local, custom: !!x.custom, url: x.custom ? disk.custom?.url || '' : x.url,
+// Een eigen adres op deze pc is ook lokaal: dan het precieze schema sturen en de lokale aanpak gebruiken.
+export const isLocal = id => !!PROVIDERS[id]?.local || (!!PROVIDERS[id]?.custom && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.test(disk.custom?.url || ''));
+export const list = () => Object.entries(PROVIDERS).map(([id, x]) => ({ id, name: x.name, local: isLocal(id), custom: !!x.custom, url: x.custom ? disk.custom?.url || '' : x.url,
   hasKey: keys.has(id) || !!disk[id]?.key || !!process.env[x.env], source: keys.has(id) && !disk[id]?.key ? 'alleen deze sessie' : disk[id]?.key ? 'versleuteld bewaard' : process.env[x.env] ? 'uit ' + x.env : '' }));
 
 function endpoint(id) {
@@ -150,7 +152,7 @@ export async function* chat({ provider = 'ollama', model, messages, schema, temp
     } else {
       route = '/chat/completions';
       body = { model, messages: msgs, stream: true, [q.newMax ? 'max_completion_tokens' : 'max_tokens']: max, ...(q.noTemp ? {} : { temperature: temp }), ...(q.noUsage ? {} : { stream_options: { include_usage: true } }) };
-      if (schema && !q.noFormat) body.response_format = x.local ? { type: 'json_schema', json_schema: { name: 'stap', schema: bare(schema) } } : { type: 'json_object' };
+      if (schema && !q.noFormat) body.response_format = isLocal(provider) ? { type: 'json_schema', json_schema: { name: 'stap', schema: bare(schema) } } : { type: 'json_object' };
     }
     try { r = await fetch(url + route, { method: 'POST', headers, redirect: 'error', signal, body: JSON.stringify(body) }); }
     catch (e) { if (signal.aborted) throw e; throw new Error(`${x.name} is niet bereikbaar.`); }

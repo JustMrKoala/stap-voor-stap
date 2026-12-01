@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
-import { chat, parseJson, PROVIDERS } from './providers.mjs';
+import { chat, parseJson, PROVIDERS, isLocal } from './providers.mjs';
 import * as procs from './procs.mjs';
 import * as web from './web.mjs';
 
@@ -179,7 +179,7 @@ const FOR = { create: ['write', 'read', 'search'], edit: ['replace_text', 'inser
 export class Run {
   constructor({ provider = 'ollama', model, folder, request, maxAttempts = 6, autoRun = false, history = [], maxCalls = 150, chatId = '', instructions = null, mode = 'code' }, emit) {
     Object.assign(this, { model, root: fs.realpathSync(folder), request, maxAttempts, autoRun, history, emit });
-    Object.assign(this, { instructions, provider, maxCalls, chatId, calls: 0, cloud: !PROVIDERS[provider]?.local, mode: mode === 'chat' ? 'chat' : 'code' });
+    Object.assign(this, { instructions, provider, maxCalls, chatId, calls: 0, cloud: !isLocal(provider), mode: mode === 'chat' ? 'chat' : 'code' });
     // "Ja doe maar" slaat op de vorige opdracht die nog niet is uitgevoerd.
     const prev = history.at(-1);
     if (this.mode === 'code' && isYes(request) && prev?.chat) { const w = [...history].reverse().find(h => isWork(h.request)); if (w && w.chat) this.request = w.request; }
