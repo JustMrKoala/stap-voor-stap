@@ -6,7 +6,8 @@ Een lokale AI app die ook met kleine modellen betrouwbaar werkt. Het model mag n
 
 **Chat** is een assistent die opzoekt in plaats van gokt.
 
-- Gereedschappen: zoeken op internet, een pagina lezen, zoeken binnen een pagina (zoals Ctrl+F) en rekenen.
+- Gereedschappen: zoeken op internet, een pagina lezen, zoeken binnen een pagina (zoals Ctrl+F), plekken opzoeken op [OpenStreetMap](https://www.openstreetmap.org) en een rekenmachine (ook met wortels, machten en procenten).
+- Bij plekken toont de chat een kaart met de gevonden adressen, openingstijden en websites. Een klik op een plek zet de speld daar.
 - De app opent zelf het best passende zoekresultaat, zodat ook een klein model meteen de juiste pagina heeft.
 - Elk antwoord op een feitenvraag wordt gecontroleerd. Een controleur moet elke bewering letterlijk uit de bron citeren, en de app zoekt dat citaat op. Getallen moeten in de bron staan, in de juiste volgorde en bij de juiste naam.
 - Songteksten haalt de chat op uit [LRCLIB](https://lrclib.net), met album en duur. Bij een bouwopdracht (bijvoorbeeld een karaokepagina) krijgt de ontwerper ook de getimede tekst.
@@ -16,6 +17,8 @@ Een lokale AI app die ook met kleine modellen betrouwbaar werkt. Het model mag n
 **Code** maakt en wijzigt bestanden in een eigen map per chat.
 
 - Een opdracht wordt opgesplitst in kleine deeltaken. Elke deeltaak wordt gecontroleerd (syntax, een controleur zonder voorgeschiedenis) en bij een fout teruggedraaid en opnieuw geprobeerd. Blijft hij falen, dan wordt hij verder opgesplitst.
+- Bij het verkennen kan de AI ook een live website lezen, inclusief de ruwe HTML rond een stukje tekst, en op internet zoeken. Handig om een scraper bij te werken als een site veranderd is.
+- Vraag je om iets te repareren en weet de planner nog niet welk bestand, dan kijkt hij eerst en plant daarna de wijziging. Wat een deeltaak al las, hoeft een volgende niet opnieuw te lezen.
 - Bij een bouwopdracht ("maak een website over katten") maakt een ontwerper eerst een plan: bestanden, secties en een lijst van wat erin moet zitten. Waar nodig zoekt hij echte feiten op. Daarna wordt alles in delen gebouwd, met harde ondergrenzen, zodat je geen schets van vijf regels krijgt. Een eindcontrole wijst elk punt aan in de code en laat wat ontbreekt alsnog bouwen.
 - Commando's draaien alleen na jouw toestemming. Servers draaien op de achtergrond en zijn te stoppen. Met de schakelaar boven het invoerveld laat je commando's zonder vragen draaien, tot je de pagina herlaadt.
 - Met het mapje boven het invoerveld kies je de werkmap op de pc waar de app draait. In een bestaande chat geldt een nieuwe map vanaf je volgende opdracht.
@@ -93,7 +96,7 @@ Wil je je eigen app ook buiten huis gebruiken, zonder er een service van te make
 
 - De app luistert alleen op 127.0.0.1 en gebruikt per start een geheim token.
 - API sleutels worden op verzoek versleuteld bewaard met Windows DPAPI, alleen leesbaar voor jouw Windows account.
-- Zoekvragen gaan naar DuckDuckGo, Bing of Wikipedia. Bij een cloudaanbieder gaan je vragen en de inhoud van projectbestanden naar die aanbieder.
+- Zoekvragen gaan naar DuckDuckGo, Bing of Wikipedia, en vragen naar plekken naar OpenStreetMap (Nominatim). Bij een cloudaanbieder gaan je vragen en de inhoud van projectbestanden naar die aanbieder.
 - Pagina's op je eigen pc of in je thuisnetwerk worden nooit geopend.
 - Bestanden buiten de projectmap kan de AI niet aanraken.
 

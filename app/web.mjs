@@ -158,7 +158,7 @@ export async function open(url, signal) {
   if (/json|text\/plain|xml/i.test(r.type) && !/html/i.test(r.type)) return { url: r.url, title: '', text: r.text.slice(0, 200000) };
   const t = toText(r.text);
   if (t.text.length < 200 && /enable javascript|javascript is (disabled|required)|captcha|cloudflare/i.test(r.text)) throw new Error('Deze pagina laat zich niet lezen zonder browser (javascript of een robotcontrole).');
-  return { url: r.url, ...t };
+  return { url: r.url, ...t, html: r.text };
 }
 
 // Zoeken binnen een gelezen pagina, zoals Ctrl+F: elke treffer met de regels eromheen.
@@ -209,5 +209,27 @@ export async function lyrics({ artist = '', title = '', query = '' }, signal) {
     .map((x, i) => ({ x, s: score(list[i]) - i * 0.01 })).sort((a, b) => b.s - a.s).map(y => y.x);
   return { results };
 }
+// Plaatsen opzoeken in OpenStreetMap via Nominatim. Hun regels: een eerlijke programmanaam en hooguit een verzoek per seconde.
+let lastOsm = 0;
+export async function places(q, signal, near = null) {
+  const wait = lastOsm + 1100 - Date.now(); if (wait > 0) await sleepMs(wait); lastOsm = Date.now();
+  const params = new URLSearchParams({ q, format: 'jsonv2', limit: '8', addressdetails: '1', extratags: '1', 'accept-language': 'nl,en' });
+  if (near) { const d = 0.15; params.set('viewbox', `${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}`); params.set('bounded', '1'); }
+  const r = await fetch('https://nominatim.openstreetmap.org/search?' + params, { headers: { 'user-agent': WIKI_UA, accept: 'application/json' }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
+  if (r.status === 429) throw new Error('OpenStreetMap vraagt even te wachten. Probeer het zo opnieuw.');
+  if (!r.ok) throw new Error(`OpenStreetMap gaf ${r.status}.`);
+  const list = await r.json();
+  return (Array.isArray(list) ? list : []).map(x => {
+    const a = x.address || {}, e = x.extratags || {};
+    const street = [a.road, a.house_number].filter(Boolean).join(' '), town = a.city || a.town || a.village || a.municipality || '';
+    return { name: x.name || x.display_name.split(',')[0], kind: (x.type || '').replace(/_/g, ' '), category: x.category || '', address: x.display_name,
+      short: [street, [a.postcode, town].filter(Boolean).join(' '), a.country].filter(Boolean).join(', '),
+      lat: +x.lat, lon: +x.lon, bbox: (x.boundingbox || []).map(Number), osm: `https://www.openstreetmap.org/${x.osm_type}/${x.osm_id}`,
+      hours: e.opening_hours || '', phone: e.phone || e['contact:phone'] || '', website: e.website || e['contact:website'] || '' };
+  });
+}
+export const placeText = p => `${p.name} (${p.kind}${p.category && p.category !== p.kind ? ', ' + p.category : ''})\nAdres: ${p.address}\nCoördinaten: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}` +
+  (p.hours ? `\nOpeningstijden: ${p.hours}` : '') + (p.phone ? `\nTelefoon: ${p.phone}` : '') + (p.website ? `\nWebsite: ${p.website}` : '') + `\nOpenStreetMap: ${p.osm}`;
+
 export const lyricsText = x => `${x.artist} - ${x.title}${x.album ? ` (album: ${x.album})` : ''}${x.duration ? `, ${Math.floor(x.duration / 60)}:${String(Math.round(x.duration % 60)).padStart(2, '0')}` : ''}\n` +
   (x.instrumental ? 'Instrumental, no lyrics.' : x.plain || 'No lyrics in LRCLIB for this song.');
