@@ -78,7 +78,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:0 0 13px}dialog input
 <label>Cloudflare tunnel (naam, leeg als je zelf een proxy regelt)<input type="text" id="fartun" spellcheck="false" placeholder="stapvoorstap"></label>
 <label>Adres<input type="text" id="farhost" spellcheck="false" placeholder="chat.voorbeeld.nl"></label>
 <p class="mut">Wie het wachtwoord kent, kan alles wat jij hier kunt, ook commando's op deze pc laten uitvoeren. Kies dus een sterk wachtwoord.</p>
-<div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="pri" id="farsave">Opslaan</button><button class="sec" id="faroff" hidden>Uitzetten</button></div></div>
+<div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="pri" id="farsave">Opslaan</button><button class="sec" id="faroff" hidden>Uitzetten</button></div><p class="note bad" id="farerr"></p></div>
 <label>Systeemprompt (geldt voor alle chats)<textarea id="system" maxlength="20000" placeholder="Bijvoorbeeld: antwoord altijd in het Nederlands en schrijf korte code met uitleg."></textarea></label>
 <label>Aanbieder<select id="prov"></select></label>
 <div id="cloud" hidden><label id="urlbox">Adres<input type="text" id="url" placeholder="https://voorbeeld.nl/v1" spellcheck="false"></label>
@@ -122,7 +122,7 @@ const svg=d=>{const x=document.createElement('template');x.innerHTML='<svg viewB
 const UP='M12 19V5M5 12l7-7 7 7',SQ='M7 7h10v10H7z',CH='M9 6l6 6-6 6',TR='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',PEN='M4 20h4L19 9l-4-4L4 16z';
 const get=async u=>(await fetch(u,{headers:{'x-token':T}})).json();
 const post=async(u,b={})=>{let j;try{j=await(await fetch(u,{method:'POST',headers:{'x-token':T,'content-type':'application/json'},body:JSON.stringify(b)})).json()}catch{j={error:'De app reageert niet. Draait hij nog?'}}if(j.login){location.reload();return false}if(j.error){oops(j.error);return false}return j};
-function oops(t){for(const[d,e]of[['dadm','admerr'],['dpw','pwerr']])if($(d).open){$(e).textContent=t;return}if($('dprj').open){$('prjerr').textContent=t;return}if($('dset').open){$('seterr').textContent=t;return}$('foot').textContent=t;$('foot').style.color='var(--bad)';clearTimeout(oops.k);oops.k=setTimeout(foot,7000)}
+function oops(t){if(oops.to){$(oops.to).textContent=t;return}for(const[d,e]of[['dadm','admerr'],['dpw','pwerr']])if($(d).open){$(e).textContent=t;return}if($('dprj').open){$('prjerr').textContent=t;return}if($('dset').open){$('seterr').textContent=t;return}$('foot').textContent=t;$('foot').style.color='var(--bad)';clearTimeout(oops.k);oops.k=setTimeout(foot,7000)}
 function foot(t){$('foot').style.color='';const p=provs.find(x=>x.id===$('prov').value);$('foot').textContent=typeof t==='string'?t:p?(p.local?p.name:p.name+', je gegevens gaan naar deze aanbieder')+(mode==='chat'?'. Zoekvragen gaan naar DuckDuckGo, Bing of Wikipedia':''):''}
 let mode=localStorage.mode==='code'?'code':'chat';
 const IDEAS={chat:['Hoe oud worden katten gemiddeld?','Wat is het nieuws over ruimtevaart deze week?','Hallo, wat kun je?'],code:['Maak een website over katten en serveer hem','Bouw een quiz spel over dieren','Schrijf een kort verhaal in een bestand']};
@@ -217,7 +217,7 @@ $('form').onsubmit=async e=>{e.preventDefault();if(active){post('/api/stop');ret
 function size(){const r=$('req');r.style.height='39px';r.style.height=Math.min(200,r.scrollHeight)+'px';busyUi()}
 $('req').oninput=size;$('req').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!active)$('form').requestSubmit()}};
 $('new').onclick=()=>newChat();$('menu').onclick=()=>document.body.classList.toggle('nav');$('feed').onclick=()=>document.body.classList.remove('nav');
-$('set').onclick=()=>{$('seterr').textContent='';$('system').value=sysText;$('dset').showModal()};$('closeset').onclick=async()=>{if($('system').value.trim()===sysText||await post('/api/system',{system:$('system').value}))$('dset').close()};$('dset').onclose=()=>foot();$('procbtn').onclick=()=>$('dproc').showModal();$('closeproc').onclick=()=>$('dproc').close();$('delno').onclick=()=>$('ddel').close();
+$('set').onclick=()=>{$('seterr').textContent='';$('system').value=sysText;$('dset').showModal()};$('closeset').onclick=async()=>{if(ME.afstand&&$('farpw').value&&!await farSave())return;if($('system').value.trim()===sysText||await post('/api/system',{system:$('system').value}))$('dset').close()};$('dset').onclose=()=>foot();$('procbtn').onclick=()=>$('dproc').showModal();$('closeproc').onclick=()=>$('dproc').close();$('delno').onclick=()=>$('ddel').close();
 setMode(mode,true);
 for(const k of['folder']){$(k).value=localStorage[k]||$(k).value;$(k).onchange=()=>localStorage[k]=$(k).value}
 let pref={provider:'',per:{}};
@@ -289,8 +289,12 @@ function showFarLogin(){$('lsub').textContent='Log in met het wachtwoord voor to
 if(ME.remote&&ME.user){$('acct').hidden=false;$('who').textContent='Op afstand ingelogd.';$('bpw').hidden=true;$('bout').onclick=async()=>{if(await post('/api/remote/logout'))location.reload()};$('folder').parentElement.hidden=true}
 function drawFar(s){$('farst').textContent=s.on?(s.tunnel?(s.running?'Aan. Bereikbaar via '+(s.host||'de tunnel '+s.tunnel)+'.':'Aan, maar de tunnel draait niet'+(s.error?': '+s.error:'.')):'Aan. Je regelt zelf hoe de app van buiten bereikbaar is.'):'Uit. De app is alleen op deze pc bereikbaar.';
  $('farpwl').textContent=s.on?'Nieuw wachtwoord (leeg laten om het te houden)':'Wachtwoord (minstens 10 tekens)';$('faroff').hidden=!s.on;$('fartun').value=s.tunnel;$('farhost').value=s.host;$('farpw').value=$('farpw2').value=''}
+// Opslaan geeft altijd zichtbaar antwoord, direct onder de knop.
+async function farSave(){const e=$('farerr');e.style.color='';e.textContent='';if($('farpw').value!==$('farpw2').value){e.textContent='De twee wachtwoorden zijn niet gelijk.';$('farpw2').focus();return false}
+ $('farsave').disabled=true;e.style.color='var(--mut)';e.textContent='Opslaan en tunnel starten...';oops.to='farerr';let j;try{j=await post('/api/remote/set',{password:$('farpw').value,tunnel:$('fartun').value,host:$('farhost').value})}finally{oops.to='';$('farsave').disabled=false}
+ if(!j){e.style.color='';$('farerr').scrollIntoView({block:'nearest'});return false}ME.afstand=j.status;drawFar(j.status);e.style.color=j.status.error?'':'var(--ok,#5ccfa5)';e.textContent=j.status.error?j.status.error:'Opgeslagen.';return !j.status.error}
 if(ME.afstand){$('farbox').hidden=false;drawFar(ME.afstand);
- $('farsave').onclick=async()=>{if($('farpw').value!==$('farpw2').value){oops('De twee wachtwoorden zijn niet gelijk.');return}const j=await post('/api/remote/set',{password:$('farpw').value,tunnel:$('fartun').value,host:$('farhost').value});if(j){ME.afstand=j.status;drawFar(j.status);$('seterr').textContent=''}};
+ $('farsave').onclick=farSave;
  $('faroff').onclick=()=>askDel('Toegang op afstand uitzetten?','De app is daarna alleen op deze pc bereikbaar, en de tunnel stopt.','Wie op afstand ingelogd is, wordt uitgelogd.',async()=>{const j=await post('/api/remote/off');if(j){ME.afstand=j.status;drawFar(j.status)}},'Uitzetten')}
 if(ME.remote&&!ME.user)showFarLogin();else if(ME.service&&!ME.user)showLogin();else boot();
 </script></body></html>
