@@ -72,6 +72,33 @@ function unleak(file, now) {
 }
 export const fixCommand = c0 => { const c = c0.split(/\s+#\s/)[0].trim().replace(/^`+|`+$/g, ''); return /^[\w./\\-]+\.py$/.test(c) ? 'python ' + c : /^[\w./\\-]+\.m?js$/.test(c) ? 'node ' + c : c; };
 
+// Pakketbeheerders zoeken hun projectbestand. Staat dat niet in de map waar het commando draait, dan zoekt npm hogerop en raakt het bestanden buiten het project.
+const PM = [[/^(npm|npx|yarn|pnpm|bun)\b/i, 'package.json'], [/^cargo\b/i, 'Cargo.toml']];
+const cdOf = cmd => { const m = cmd.match(/^cd\s+(?:\/d\s+)?("[^"]+"|[^\s&]+)\s*&&\s*/i); return m ? [m[1].replace(/"/g, ''), cmd.slice(m[0].length)] : ['', cmd]; };
+const findUp = (root, dir, name) => { for (let d = dir; ; d = path.dirname(d)) { if (fs.existsSync(path.join(d, name))) return d; if (path.relative(root, d) === '' || path.relative(root, d).startsWith('..')) return null; } };
+function projectDirs(root, name, depth = 3) {
+  const out = [], walk = (d, n) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    if (es.some(e => e.isFile() && e.name === name)) { out.push(d); return; }
+    if (n) for (const e of es) if (e.isDirectory() && !/^(node_modules|\..*|target|dist|build)$/.test(e.name)) walk(path.join(d, e.name), n - 1); };
+  walk(root, depth); return out;
+}
+// Geeft het commando terug, zo nodig met "cd map &&" ervoor, of een fout als het buiten het project zou werken.
+export function placeCommand(root, cmd) {
+  const [cd, rest] = cdOf(cmd), pm = PM.find(([re]) => re.test(rest));
+  if (!pm) return { cmd };
+  root = fs.realpathSync(root);
+  let dir = root; if (cd) try { dir = safePath(root, cd); } catch (e) { return { error: e.message }; }
+  if (findUp(root, dir, pm[1])) return { cmd };
+  const found = projectDirs(dir, pm[1]);
+  if (found.length === 1) return { cmd: `cd "${path.relative(root, found[0]).replace(/\\/g, '/')}" && ${rest}`, moved: true };
+  const rel = found.map(d => path.relative(root, d).replace(/\\/g, '/'));
+  return { error: `There is no ${pm[1]} in ${cd || 'the project folder'}, so "${rest}" would work outside the project.` + (rel.length ? ` Start with "cd <folder> && ", one of: ${rel.slice(0, 8).join(', ')}.` : ` First create the project${pm[1] === 'package.json' ? ' (npm init -y)' : ''}.`) };
+}
+// Fouten die zeggen dat het commando verkeerd is, niet dat het werk zelf faalt. Die verdienen een nieuwe poging.
+const WRONGCMD = /is not recognized|niet herkend|can't open file|cannot find module|No such file|Missing script|Could not read package\.json|ENOENT|could not find `?Cargo\.toml|no such (sub)?command|Unknown command|not a git repository/i;
+// Bouwen en installeren mag lang duren.
+const SLOW = /\b(build|install|ci|compile|tauri|cargo|pyinstaller|msbuild|dotnet|gradle|mvn|cmake|make)\b/i;
+
 // Duidelijke opdracht om iets te maken of te wijzigen: dan is het nooit een praatje.
 const DOEN = /\b(maak|maken|aanmaken|schrijf|schrijven|bouw|bouwen|genereer|wijzig|verander|pas aan|voeg|toevoegen|repareer|fix|los|verwijder|hernoem|create|make|write|build|rebuild|edit|change|add|generate|repair|update|upgrade|bijwerken|werk bij|herbouw|compileer|compile|clone|kloon|refactor)\b/i;
 export const SERVEER = /\b(serveer|serveren|serve|host(en)?)\b|\b(start|draai|open|run|spin)\b.{0,30}\b(server|webserver|website|site)\b/i;
@@ -293,6 +320,9 @@ export class Run {
         // Een mapnaam is geen commando. Commando's draaien in de projectmap, dus eerst naar de juiste map.
         let dir = null; try { dir = safePath(this.root, t.target); } catch {}
         if (dir && fs.existsSync(dir) && fs.statSync(dir).isDirectory()) return `"${t.target}" is a folder, not a command. Commands run in the project folder. Give the exact command, for example "cd ${t.target} && npm run build".`;
+        // In de map met package.json of Cargo.toml. Komt die pas na een eerder commando, dan kijkt de uitvoering opnieuw.
+        const pl = placeCommand(this.root, t.target);
+        if (pl.cmd) t.target = pl.cmd; else if (!ranBefore) return pl.error;
         if (procs.isServer(t.target)) t.type = 'serve';
       }
       if (t.type === 'serve' && /^(https?:|[\w./-]+\.html?$)/i.test(t.target)) t.target = 'python -m http.server 8000';
@@ -653,6 +683,10 @@ Use relative paths. Copy names and literal text exactly, never translate them. N
       const v = await this.llm('Werker', [{ role: 'system', content: 'Give one corrected Windows cmd command for the subtask.' }, { role: 'user', content: `${this.context()}\nSUBTASK: ${t.title}\nFailed command: ${cmd}\nErrors:\n${clip(t.lessons.join('\n'), 2000)}` }], obj({ thought: str(200), command: str(300) }), { temp: 0.2 * t.attempt });
       if (v?.command.trim()) cmd = fixCommand(v.command);
     }
+    const pl = placeCommand(this.root, cmd);
+    if (pl.error) { this.note('bad', `> ${cmd}\n${pl.error}`, { action: 'run' }); return pl.error; }
+    if (pl.moved) this.note('tool', `Uitgevoerd in de map van het project: ${pl.cmd}`);
+    cmd = pl.cmd;
     const serve = t.type === 'serve' || procs.isServer(cmd);
     if (serve) cmd = await procs.prepare(cmd);
     if (!await this.approve(cmd, serve)) throw new Stopped();
@@ -672,7 +706,11 @@ Use relative paths. Copy names and literal text exactly, never translate them. N
     // Iets laten printen dat niets print is niet gelukt.
     if (r.code === 0 && !r.out.trim() && mine && /\b(print|toon|laat zien|show|output)/i.test(this.request) && this.fixes < (this.maxAttempts || 20)) { this.fixes++; t.fixTarget = mine; t.runError = 'The program ran but printed nothing, while the user asked for output.'; return 'FIXRUN'; }
     if (r.code === 0) return done();
-    if (/is not recognized|niet herkend|can't open file|cannot find module|No such file/i.test(out)) return `Commando "${cmd}" gaf: ${clip(out, 600)}`;
+    if (WRONGCMD.test(out)) {
+      // Bij een onbekend script: noem de scripts die er wel zijn.
+      let has = ''; if (/Missing script/i.test(out)) try { const [cd] = cdOf(cmd); has = '\nScripts in package.json: ' + Object.entries(JSON.parse(fs.readFileSync(path.join(cd ? safePath(this.root, cd) : this.root, 'package.json'), 'utf8')).scripts || {}).map(([k, v]) => `${k} (${clip(v, 60)})`).join(', '); } catch {}
+      return `Commando "${cmd}" gaf: ${clip(out, 600)}${has}`;
+    }
     const ours = [...this.original.keys()].map(f => path.relative(this.root, f).replace(/\\/g, '/'));
     const culprit = ours.find(f => out.includes(path.basename(f)) || cmd.includes(path.basename(f)));
     if (culprit && this.fixes < (this.maxAttempts || 20)) { this.fixes++; t.fixTarget = culprit; t.runError = out; return 'FIXRUN'; }
@@ -697,7 +735,8 @@ Use relative paths. Copy names and literal text exactly, never translate them. N
       let out = '', over = false; const add = d => { if (out.length < 60000) out += d; }; p.stdout.on('data', add); p.stderr.on('data', add);
       const kill = () => { if (process.platform === 'win32') spawn('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true }); else p.kill('SIGKILL'); };
       const clean = () => { clearTimeout(timer); clearInterval(look); this.ac.signal.removeEventListener('abort', kill); };
-      const timer = setTimeout(() => { out += '\n[gestopt: duurde langer dan 120 seconden]'; kill(); }, 120000);
+      const max = SLOW.test(cmd) ? 30 : 2;
+      const timer = setTimeout(() => { out += `\n[gestopt: duurde langer dan ${max} minuten]`; kill(); }, max * 60e3);
       // Blijkt het een server te zijn, dan verhuist hij naar de achtergrond.
       const look = setInterval(async () => {
         if (over || !procs.soundsLikeServer(out)) return;
