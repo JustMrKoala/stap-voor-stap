@@ -171,6 +171,19 @@ const server = http.createServer(async (req, res) => {
         const c = { res, uid: u.id }; clients.add(c); return res.on('close', () => clients.delete(c));
       }
       if (url.pathname === '/api/chat') { const c = mine(url.searchParams.get('id')); return c ? json({ id: c.id, seq: c.seq, events: c.events, folder: limited(u) ? '' : c.folder, project: c.project || '', mode: c.mode || 'code' }) : json({ error: 'Deze chat bestaat niet meer.' }, 404); }
+      // Mappen op deze pc doorbladeren, om een werkmap te kiezen. Niet voor gebruikers van een service.
+      if (url.pathname === '/api/dirs') {
+        if (limited(u) || SERVICE) return json({ error: 'Kiezen van een map kan hier niet.' }, 403);
+        let p = String(url.searchParams.get('path') || '').trim();
+        if (!p) return json({ path: '', parent: null, dirs: [{ name: 'Gebruikersmap', path: os.homedir() }, ...drives().map(d => ({ name: d, path: d }))] });
+        // Beginpunt zonder gekozen map: de map met projecten, anders Documenten.
+        if (p === '~') p = [PROJECTS, path.join(os.homedir(), 'Documents'), os.homedir()].find(d => fs.existsSync(d));
+        try { p = fs.realpathSync(path.resolve(p)); if (!fs.statSync(p).isDirectory()) throw 0; } catch { return json({ error: 'Deze map bestaat niet.' }, 404); }
+        let es = []; try { es = fs.readdirSync(p, { withFileTypes: true }); } catch { return json({ error: 'Deze map is niet te lezen.' }, 403); }
+        const dirs = es.filter(e => e.isDirectory() && !/^[.$]|^(node_modules|System Volume Information)$/i.test(e.name)).map(e => ({ name: e.name, path: path.join(p, e.name) })).sort((a, b) => a.name.localeCompare(b.name, 'nl', { sensitivity: 'base' })).slice(0, 500);
+        const up = path.dirname(p);
+        return json({ path: p, parent: up === p ? '' : up, ok: !checkFolder(p), dirs });
+      }
       if (url.pathname === '/api/files') {
         const c = mine(url.searchParams.get('chat')); if (!c?.folder || !fs.existsSync(c.folder)) return json({ files: [] });
         return json({ view: `/view/${c.id}/${sig(c.id)}/`, files: listFiles(c.folder, 300).map(f => ({ path: f, size: fs.statSync(path.join(c.folder, f)).size })) });
@@ -224,9 +237,11 @@ const server = http.createServer(async (req, res) => {
       const proj = s.p.get(old ? old.project : b.project), root = rootOf(u.id);
       if (!b.chat && b.project && !proj) return json({ error: 'Dit project bestaat niet meer.' }, 404);
       let folder = proj ? proj.folder : limited(u) ? '' : String(b.folder || '').trim();
+      // Een werkmap die je net voor deze chat koos, wint van de map die de chat al had.
+      const pick = !proj && !!folder && !!b.setFolder;
       // Zonder project of eigen pad: elke chat een eigen map.
-      const auto = old?.auto || (!folder && !(old && old.folder));
-      if (!proj && old?.folder && !old.auto) folder = old.folder;  // een bestaande chat blijft in zijn eigen map
+      const auto = !pick && (old?.auto || (!folder && !(old && old.folder)));
+      if (!proj && !pick && old?.folder && !old.auto) folder = old.folder;  // een bestaande chat blijft in zijn eigen map
       if (auto && !proj) { fs.mkdirSync(root, { recursive: true }); folder = old?.auto ? path.join(root, old.auto) : projects.freshFolder(root, text.split(/\s+/).slice(0, 8).join(' ')); fs.mkdirSync(folder, { recursive: true }); }
       const bad = checkFolder(folder); if (bad) return json({ error: bad }, 400);
       const c = old || chats.create(text, proj?.id, u.id);
@@ -256,6 +271,15 @@ const server = http.createServer(async (req, res) => {
       execFile('explorer.exe', [path.normalize(c.folder)], () => {}); return json({ ok: true });
     }
     if (url.pathname === '/api/rename') { const c = mine(b.chat), t = String(b.title || '').trim().slice(0, 80); if (!c || !t) return json({ error: 'Geen geldige naam.' }, 400); c.title = t; chats.save(c); castState(u.id); return json({ ok: true }); }
+    if (url.pathname === '/api/mkdir') {
+      if (limited(u) || SERVICE) return json({ error: 'Een map maken kan hier niet.' }, 403);
+      const name = String(b.name || '').trim();
+      if (!/^[^<>:"/\\|?*\x00-\x1f]{1,100}$/.test(name) || /^\.+$/.test(name) || /[. ]$/.test(name)) return json({ error: 'Kies een gewone mapnaam, zonder tekens als \\ / : * ? " < > |.' }, 400);
+      let dir; try { dir = fs.realpathSync(String(b.path || '')); if (!fs.statSync(dir).isDirectory()) throw 0; } catch { return json({ error: 'Deze map bestaat niet.' }, 404); }
+      const full = path.join(dir, name); if (fs.existsSync(full)) return json({ error: 'Die map bestaat al.' }, 409);
+      try { fs.mkdirSync(full); } catch (e) { return json({ error: 'De map kon niet worden gemaakt: ' + e.code }, 400); }
+      return json({ ok: true, path: full });
+    }
     if (url.pathname === '/api/delete') { const c = mine(b.chat); if (!c) return json({ error: 'Deze chat bestaat niet meer.' }, 404); if (s.active === c) { s.run?.stop(); await new Promise(r => { const t0 = Date.now(), k = setInterval(() => { if (s.active !== c || Date.now() - t0 > 5000) { clearInterval(k); r(); } }, 50); }); } if (s.run?.chat === c) s.run = null; chats.remove(c.id); castState(u.id); return json({ ok: true }); }
     if (url.pathname === '/api/prefs') { if (!usable(b.provider, u)) return json({ error: 'Onbekende aanbieder.' }, 400); s.pref.set(b.provider, b); return json({ ok: true }); }
     if (url.pathname === '/api/system') { s.p.setSystem(b.system); castState(u.id); return json({ ok: true }); }
@@ -298,6 +322,7 @@ const server = http.createServer(async (req, res) => {
 // De exe opent zelf de browser. Draait de app al, dan alleen de browser openen.
 const browse = () => EXE && !process.env.NO_BROWSER && execFile('cmd', ['/c', 'start', '', `http://127.0.0.1:${PORT}`]);
 server.on('error', e => { if (e.code !== 'EADDRINUSE') throw e; console.log(`Poort ${PORT} is al in gebruik, waarschijnlijk draait Stap voor stap al.`); browse(); setTimeout(() => process.exit(0), 1500); });
+const drives = () => process.platform === "win32" ? [..."CDEFGHIJKLMNOPQRSTUVWXYZ"].map(l => l + ":\\").filter(d => { try { return fs.statSync(d).isDirectory(); } catch { return false; } }) : ["/"];
 const here = req => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && !req.headers['x-forwarded-for'];
 // Van modus wisselen: open verbindingen sluiten en opnieuw luisteren, op het adres dat bij de modus hoort.
 function relisten() {

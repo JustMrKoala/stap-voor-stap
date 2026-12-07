@@ -17,7 +17,9 @@ Een lokale AI app die ook met kleine modellen betrouwbaar werkt. Het model mag n
 
 - Een opdracht wordt opgesplitst in kleine deeltaken. Elke deeltaak wordt gecontroleerd (syntax, een controleur zonder voorgeschiedenis) en bij een fout teruggedraaid en opnieuw geprobeerd. Blijft hij falen, dan wordt hij verder opgesplitst.
 - Bij een bouwopdracht ("maak een website over katten") maakt een ontwerper eerst een plan: bestanden, secties en een lijst van wat erin moet zitten. Waar nodig zoekt hij echte feiten op. Daarna wordt alles in delen gebouwd, met harde ondergrenzen, zodat je geen schets van vijf regels krijgt. Een eindcontrole wijst elk punt aan in de code en laat wat ontbreekt alsnog bouwen.
-- Commando's draaien alleen na jouw toestemming. Servers draaien op de achtergrond en zijn te stoppen.
+- Commando's draaien alleen na jouw toestemming. Servers draaien op de achtergrond en zijn te stoppen. Met de schakelaar boven het invoerveld laat je commando's zonder vragen draaien, tot je de pagina herlaadt.
+- Met het mapje boven het invoerveld kies je de werkmap op de pc waar de app draait. In een bestaande chat geldt een nieuwe map vanaf je volgende opdracht.
+- npm en cargo draaien altijd in de map met `package.json` of `Cargo.toml`, nooit erboven.
 
 ## Wat je nodig hebt
 
