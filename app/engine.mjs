@@ -73,10 +73,10 @@ function unleak(file, now) {
 export const fixCommand = c0 => { const c = c0.split(/\s+#\s/)[0].trim().replace(/^`+|`+$/g, ''); return /^[\w./\\-]+\.py$/.test(c) ? 'python ' + c : /^[\w./\\-]+\.m?js$/.test(c) ? 'node ' + c : c; };
 
 // Duidelijke opdracht om iets te maken of te wijzigen: dan is het nooit een praatje.
-const DOEN = /\b(maak|maken|aanmaken|schrijf|schrijven|bouw|bouwen|genereer|wijzig|verander|pas aan|voeg|toevoegen|repareer|fix|los|verwijder|hernoem|create|make|write|build|edit|change|add|generate|repair)\b/i;
+const DOEN = /\b(maak|maken|aanmaken|schrijf|schrijven|bouw|bouwen|genereer|wijzig|verander|pas aan|voeg|toevoegen|repareer|fix|los|verwijder|hernoem|create|make|write|build|rebuild|edit|change|add|generate|repair|update|upgrade|bijwerken|werk bij|herbouw|compileer|compile|clone|kloon|refactor)\b/i;
 export const SERVEER = /\b(serveer|serveren|serve|host(en)?)\b|\b(start|draai|open|run|spin)\b.{0,30}\b(server|webserver|website|site)\b/i;
 export const STOPSERVER = /\b(stop|sluit|beeindig|beëindig|kill)\b.{0,30}\b(server|webserver|website|site|proces)\b/i;
-const DING = /\b(bestand(je|en)?|file|files|tekstbestand|script|programma|website|webpagina|pagina|app|spel|game|code|functie|function|map|folder|project|verhaal(tje)?|story)\b/i;
+const DING = /\b(bestand(je|en)?|file|files|tekstbestand|script|programma|website|webpagina|pagina|app|spel|game|code|functie|function|map|folder|project|verhaal(tje)?|story|repo|repository|executable|exe|installer|setup)\b/i;
 export function isWork(t) {
   if (/^\s*(wat|hoe|waarom|wie|welke|wanneer|what|how|why|who|which|leg uit|explain)\b/i.test(t)) return false;
   if (/^\s*(kun|kan|can) (je|jij|u|you) (ook |also )?(bestanden|files|code|scripts|programma's)\b/i.test(t)) return false;
@@ -284,10 +284,17 @@ export class Run {
     if (this.noCommands && p.tasks.some(t => ['run', 'serve', 'stop'].includes(t.type))) { p.tasks = p.tasks.filter(t => !['run', 'serve', 'stop'].includes(t.type)); if (!p.tasks.length) return 'Commands cannot run here. Use only create, edit or inspect tasks.'; }
     if (!p.tasks.length) return 'There are no tasks.';
     const made = new Set(), named = namedFiles(this.request);
-    for (const t of p.tasks) {
+    let ranBefore = false; this.replan = false;
+    for (const [i, t] of p.tasks.entries()) {
       t.target = t.target.trim().replace(/^["'`]|["'`]$/g, '');
       if (!t.target) { if (t.type === 'inspect') t.target = '.'; else return `Task "${t.title}" has no target.`; }
-      if (t.type === 'run' || t.type === 'serve') { t.target = fixCommand(t.target); if (procs.isServer(t.target)) t.type = 'serve'; }
+      if (t.type === 'run' || t.type === 'serve') {
+        t.target = fixCommand(t.target);
+        // Een mapnaam is geen commando. Commando's draaien in de projectmap, dus eerst naar de juiste map.
+        let dir = null; try { dir = safePath(this.root, t.target); } catch {}
+        if (dir && fs.existsSync(dir) && fs.statSync(dir).isDirectory()) return `"${t.target}" is a folder, not a command. Commands run in the project folder. Give the exact command, for example "cd ${t.target} && npm run build".`;
+        if (procs.isServer(t.target)) t.type = 'serve';
+      }
       if (t.type === 'serve' && /^(https?:|[\w./-]+\.html?$)/i.test(t.target)) t.target = 'python -m http.server 8000';
       if (t.type === 'create' || t.type === 'edit') {
         let f; try { f = safePath(this.root, t.target); } catch (e) { return e.message; }
@@ -302,16 +309,25 @@ export class Run {
           t.type = 'create'; t.target = stem + k + e; made.add(t.target); continue;
         }
         if (t.type === 'create' && fs.existsSync(f)) t.type = 'edit';
+        // Een eerder commando (zoals git clone) maakt de bestanden pas. De rest plannen we zodra ze er zijn.
+        if (t.type === 'edit' && !fs.existsSync(f) && !made.has(t.target) && ranBefore) {
+          p.tasks = p.tasks.slice(0, i).filter(x => x.type !== 'edit' && x.type !== 'create');
+          if (!p.tasks.some((x, k) => x.type === 'inspect' && k > p.tasks.findLastIndex(y => y.type === 'run'))) p.tasks.push({ type: 'inspect', target: '.', title: 'Bekijk wat er nu is', instruction: `Find the files and commands that matter for this request: ${clip(this.request, 300)}` });
+          this.replan = true; break;
+        }
         if (t.type === 'edit' && !fs.existsSync(f) && !made.has(t.target)) return `${t.target} does not exist, so it cannot be edited. Existing: ${listFiles(this.root, 30).join(', ')}`;
         if (made.has(t.target) && t.type === 'create') t.type = 'edit';
         made.add(t.target);
       }
+      if (t.type === 'run') ranBefore = true;
     }
     // Gevraagd om te serveren of te stoppen, maar vergeten in het plan: zelf toevoegen.
     if (!this.noCommands && SERVEER.test(this.request) && !STOPSERVER.test(this.request) && !p.tasks.some(t => t.type === 'serve')) {
       const html = [...made, ...listFiles(this.root, 2000)].find(f => /\.html?$/i.test(f));
       if (html) p.tasks.push({ type: 'serve', target: 'python -m http.server 8000', title: 'Website starten', instruction: 'Start the web server in the background.' });
     }
+    // Alleen ophalen en kijken, terwijl de gebruiker om werk vroeg: na het kijken verder plannen.
+    if (this.work && p.tasks.some(t => t.type === 'run' && /\b(git (clone|pull)|degit|curl|wget)\b/i.test(t.target)) && !p.tasks.some(t => t.type === 'edit' || t.type === 'create')) this.replan = true;
     if (!this.noCommands && STOPSERVER.test(this.request) && !p.tasks.some(t => t.type === 'stop')) p.tasks.push({ type: 'stop', target: 'all', title: 'Server stoppen', instruction: 'Stop the background server.' });
     if (made.size) {
       const gone = named.filter(f => !made.has(f) && ![...made].some(m => path.posix.basename(m) === path.posix.basename(f)) && !listFiles(this.root, 2000).some(x => path.posix.basename(x) === path.posix.basename(f)));
@@ -319,7 +335,7 @@ export class Run {
     }
     return null;
   }
-  async makePlan() {
+  async makePlan(more = false) {
     const messages = [{ role: 'system', content: `You split a user request into the smallest possible subtasks for a weak worker.
 kind "chat": greeting or general question without files; tasks is then empty. Otherwise kind "work".
 Task types: create (target = one new file), edit (target = one existing file), run (target = the exact command, which ends by itself), serve (target = the exact command of a server or program that keeps running; it is started in the background), stop (target = the running background command to stop, or "all"), inspect (target = file to read, or "." to search).
@@ -333,12 +349,19 @@ Examples:
 "welke naam staat in a.json?" -> one inspect task, target a.json.` }, { role: 'user', content: this.context() }];
     const named = namedFiles(this.request).filter(f => !listFiles(this.root, 2000).some(x => x === f || path.posix.basename(x) === path.posix.basename(f)));
     if (named.length) messages[1].content += `\n\nFACT: these files do not exist yet: ${named.join(', ')}`;
+    // Tweede ronde na bijvoorbeeld een clone: nu zijn de bestanden er en weten we wat erin staat.
+    const done = this.tasks.filter(t => t.status === 'ok');
+    if (more) messages[1].content += `\n\nALREADY DONE (do not plan these again):\n${done.map(t => `- ${t.type} ${t.target}`).join('\n')}\nFOUND SO FAR:\n${clip(this.facts.join('\n'), 3000)}\n\nPlan only the remaining work, using the real file names above.`;
     for (let i = 0; i < 5; i++) {
-      this.emit({ t: 'phase', text: i ? `Plan maken, poging ${i + 1}` : 'Plan maken' });
+      this.emit({ t: 'phase', text: (more ? 'Verder plannen' : 'Plan maken') + (i ? `, poging ${i + 1}` : '') });
       const p = await this.llm('Planner', messages, this.planSchema(), { temp: 0.1 + i * 0.2 });
+      const same = (a, b) => fixCommand(String(a)).replace(/\s+/g, ' ') === fixCommand(String(b)).replace(/\s+/g, ' ');
+      if (more && p?.tasks) p.tasks = p.tasks.filter(x => !done.some(d => d.type === x.type && same(d.target, x.target)));
+      if (more && p && (p.kind === 'chat' || !p.tasks?.length)) return true;
       const bad = this.checkPlan(p);
       if (!bad) {
         if (p.kind === 'chat') return true;
+        if (more) { const add = p.tasks.map(t => this.task(t)); this.tasks.push(...add); add.forEach(t => this.show(t)); return false; }
         this.tasks = p.tasks.map(t => this.task(t)); this.tasks.forEach(t => this.show(t));
         return false;
       }
@@ -346,6 +369,7 @@ Examples:
       messages.push({ role: 'assistant', content: JSON.stringify(p) }, { role: 'user', content: 'REJECTED: ' + bad + ' Make a corrected plan.' });
       if (messages.length > 6) messages.splice(2, 2);
     }
+    if (more) throw new Error('Na de eerste stappen kwam er geen bruikbaar vervolgplan.');
     if (!this.noCommands && SERVEER.test(this.request) && listFiles(this.root, 2000).some(f => /\.html?$/i.test(f))) {
       this.tasks = [this.task({ type: 'serve', target: 'python -m http.server 8000', title: 'Website starten', instruction: this.request })]; this.tasks.forEach(t => this.show(t)); return false;
     }
@@ -385,6 +409,11 @@ Examples:
       }
     }
     this.cur = null;
+    if (this.replan && (this.replans || 0) < 2) {
+      this.replans = (this.replans || 0) + 1; this.replan = false;
+      const n = this.tasks.length;
+      if (!(await this.makePlan(true)) && this.tasks.length > n) return this.execute();
+    }
     // Bouwopdracht: nakijken of alles uit het ontwerp er echt in zit, en wat ontbreekt alsnog doen.
     if (this.spec && (this.rounds || 0) < 2) {
       this.rounds = (this.rounds || 0) + 1;
@@ -398,7 +427,8 @@ Examples:
     while (!this.maxAttempts || t.attempt < this.maxAttempts) {
       t.attempt++; t.status = 'busy'; this.show(t);
       this.emit({ t: 'phase', text: `${t.title}, poging ${t.attempt}` });
-      const before = new Map(); this.snap = before; t.evidence = []; t.seen = new Set();
+      // Wat een verkenning al las blijft geldig: een nieuwe poging hoeft het niet opnieuw te lezen.
+      const before = new Map(); this.snap = before; t.evidence = t.type === 'inspect' ? [...(t.keep || [])] : []; t.seen = new Set(); t.read ??= [];
       let why;
       try { why = await this.attempt(t, before); }
       catch (e) { this.rollback(before); throw e; }
@@ -406,7 +436,8 @@ Examples:
       t.why = why;
       if (why === 'FIXRUN') { t.why = t.runError; return 'fixrun'; }
       this.rollback(before); this.changed();
-      t.lessons = [...t.lessons.filter(l => l !== why), why].slice(-3);
+      if (t.type === 'inspect') t.keep = [...new Set(t.evidence.filter(e => /^(Gelezen|Gezocht|Map bekeken)/.test(e)))];
+      t.lessons =[...t.lessons.filter(l => l !== why), why].slice(-3);
       this.note('bad', `Poging ${t.attempt} mislukt, wijzigingen teruggedraaid: ${why}`);
       t.status = 'retry'; this.show(t);
       if (t.attempt === 3 && !t.parent && !t.noSplit && !t.section && (t.type === 'create' || t.type === 'edit')) return 'split';
@@ -453,16 +484,25 @@ Use relative paths. Copy names and literal text exactly, never translate them. N
     if (t.type === 'inspect' && t.target !== '.') { try {
       const f = safePath(this.root, t.target); u += '\n' + this.readFile(f, t);
     } catch (e) { u += `\nFACT: cannot read ${t.target}: ${e.message}`; } }
+    if (t.type === 'inspect' && t.read.length) {
+      let room = 7000; const old = [];
+      for (const r of [...t.read].reverse()) { const s = `> ${r.sig}\n${clip(r.result, 1500)}`; if (s.length > room) break; room -= s.length; old.unshift(s); }
+      u += '\nALREADY READ IN EARLIER ATTEMPTS (do not read these again; report as soon as this is enough):\n' + old.join('\n\n') + '\n';
+    }
     if (t.lessons.length) u += '\nEARLIER ATTEMPTS FAILED. Do it differently this time:\n' + t.lessons.map(l => '- ' + clip(l, 600)).join('\n');
     messages.push({ role: 'user', content: u });
-    const temp = Math.min(0.1 + (t.attempt - 1) * 0.2, 0.8), used = new Set(); let repeats = 0, nudged = false, lastBad = '';
-    for (let step = 0; step < 8; step++) {
+    const temp = Math.min(0.1 + (t.attempt - 1) * 0.2, 0.8), used = new Set(), first = u, taken = []; let mustReport = false, repeats = 0, nudged = false, lastBad = '';
+    // Een hele repo verkennen kost meer stappen dan een enkel bestand.
+    const steps = t.type === 'inspect' && t.target === '.' ? 14 : 8;
+    for (let step = 0; step < steps; step++) {
       const touched = [...before].some(([f, old]) => f === file && (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null) !== old);
       const opts = [...allowed];
       const already = t.parent && this.tasks.some(x => x !== t && x.parent === t.parent && x.status === 'ok' && x.target === t.target);
       if (t.type === 'edit' && (touched || already)) opts.push('done');
       if (t.type === 'inspect' && t.evidence.length) opts.push('report');
       if (t.type === 'inspect' && step >= 3 && !opts.includes('report')) { t.evidence.push('Niets gevonden.'); opts.push('report'); }
+      // Aan het eind van de stappen, of na herhalen, kan het schema alleen nog een verslag toelaten.
+      if (t.type === 'inspect' && opts.includes('report') && (mustReport || step >= steps - 2)) opts.splice(0, opts.length, 'report');
       // Bij schrijven ligt het pad vast: het model kan geen verkeerd bestand kiezen.
       const argsOf = a => a === 'add_html' ? obj({ section: { type: 'string', enum: t.addHtml }, html: str() }) : file && ['write', 'replace_text', 'insert_after', 'replace_lines'].includes(a) ? obj({ ...ACTIONS[a][0].properties, path: { type: 'string', enum: [t.target] } }) : ACTIONS[a][0];
       const schema = { anyOf: opts.map(a => obj({ thought: str(220), action: { type: 'string', enum: [a] }, args: argsOf(a) })) };
@@ -476,8 +516,12 @@ Use relative paths. Copy names and literal text exactly, never translate them. N
           const body = seenText.split('\n').filter(l => /^\d+\| /.test(l)).join('\n');
           const unread = namedFiles(body).filter(x => fs.existsSync(path.resolve(this.root, x)) && !t.evidence.includes('Gelezen: ' + x));
           // Waarden tussen aanhalingstekens moeten echt gezien zijn.
-          const known = (this.request + '\n' + t.title + '\n' + messages.filter(m => m.role === 'user').map(m => m.content.replace(/REJECTED[\s\S]*/, '')).join('\n')).toLowerCase();
-          const madeUp = [...act.args.text.matchAll(/(?<![\p{L}])['"`]([^'"`\n]{2,60})['"`](?![\p{L}])/gu)].map(m => m[1]).filter(v => !known.includes(v.toLowerCase()));
+          // Alles wat deze deeltaak ooit las telt mee, ook wat al uit het gesprek is weggekort.
+          const known = (this.request + '\n' + t.title + '\n' + t.read.map(r => r.result).join('\n') + '\n' + messages.filter(m => m.role === 'user').map(m => m.content.replace(/REJECTED[\s\S]*/, '')).join('\n')).toLowerCase();
+          // Een samengestelde waarde (zoals "npm run tauri build") is goed als elk woord ervan gelezen is.
+          // Code mag in een iets andere vorm: foo(url), .expect() of een url met ... ertussen telt als gelezen als elk woord gelezen is.
+          const seen = v => { v = v.toLowerCase().replace(/[/\\]+$/, ''); const w = v.split(/[^\p{L}\p{N}_]+/u).filter(x => x.length > 1 || /\d/.test(x)); return known.includes(v) || !w.length || (w.length <= 8 && w.every(x => known.includes(x))); };
+          const madeUp = [...act.args.text.matchAll(/(?<![\p{L}])['"`]([^'"`\n]{2,60})['"`](?![\p{L}])/gu)].map(m => m[1]).filter(v => !seen(v));
           if (madeUp.length) result = `REJECTED: "${madeUp[0]}" does not occur in anything you read. If the answer is not in the files, report that it is not there.`;
           else if (!act.args.text.trim()) result = 'REJECTED: text is empty.';
           else if (unread.length && !nudged) { nudged = true; result = `REJECTED: ${unread.slice(0, 3).join(', ')} is mentioned in what you read, and exists. Read it first if the answer may be there, otherwise report again.`; }
@@ -485,17 +529,29 @@ Use relative paths. Copy names and literal text exactly, never translate them. N
         } else if (act.action === 'done') {
           if (!touched && already) { t.evidence.push('Stap was al gedaan: ' + t.title); return null; }
           return this.verify(t, file, before);
-        } else if (used.has(sig)) { if (++repeats >= 2) return 'Bleef dezelfde stap herhalen. ' + clip(`${sig} gaf: ${lastBad}`, 700); result = 'REJECTED: you already did exactly this. Choose a different action. ' + lastBad; }
+        } else if (used.has(sig)) {
+          // Na het inkorten weet het model niet meer wat hij las: geef de kern terug in plaats van een kale weigering.
+          const label = `${act.action} ${act.args?.path || act.args?.text}`, had = t.read.find(r => r.sig === label);
+          // Een verkenning die gaat herhalen heeft genoeg gezien: dan mag hij alleen nog rapporteren.
+          if (t.type === 'inspect' && t.evidence.length) mustReport = true;
+          else if (++repeats >= (had ? 3 : 2)) return 'Bleef dezelfde stap herhalen. ' + clip(`${sig} gaf: ${lastBad}`, 700);
+          result = had ? `REJECTED: you already did this (${label}). Its output was:\n${clip(had.result, 1500)}\nDo not repeat it. ${mustReport ? 'Now report what you found.' : 'Report now if this is enough, otherwise do something else.'}` : 'REJECTED: you already did exactly this. Choose a different action. ' + lastBad;
+        }
         else {
           if (act.action !== 'report') used.add(sig);
           try { result = this.act(t, act, file); } catch (e) { result = 'FAILED: ' + e.message; }
+          if ((act.action === 'read' || act.action === 'search') && result.startsWith('OK')) { const label = `${act.action} ${act.args.path || act.args.text}`; t.read = t.read.filter(r => r.sig !== label); t.read.push({ sig: label, result }); if (t.read.length > 40) t.read.shift(); }
         }
         if (/^(REJECTED|FAILED)/.test(result) && !result.includes('already did')) lastBad = clip(result, 500);
         this.note(/^(REJECTED|FAILED)/.test(result) ? 'bad' : 'tool', clip(result, 1500), { action: act.action });
         if (result.startsWith('OK') && ((act.action === 'write' && t.type === 'create') || act.action === 'fill_section' || act.action === 'add_html')) return this.verify(t, file, before);
       }
-      messages.push({ role: 'assistant', content: clip(JSON.stringify(act) || '', 1500) }, { role: 'user', content: (step > 5 ? 'Finish now. ' : '') + 'RESULT: ' + clip(result, 4000) });
-      while (messages.reduce((n, m) => n + m.content.length, 0) > (NUM_CTX - 2000) * 3 && messages.length > 4) messages.splice(2, 2);
+      messages.push({ role: 'assistant', content: clip(JSON.stringify(act) || '', 1500) }, { role: 'user', content: (step > steps - 3 ? 'Finish now. ' : '') + 'RESULT: ' + clip(result, 4000) });
+      if (act && act.action !== 'report' && act.action !== 'done') taken.push(`${act.action} ${clip(String(act.args?.path || act.args?.text || act.args?.section || ''), 120)}`);
+      let cut = false;
+      while (messages.reduce((n, m) => n + m.content.length, 0) > (NUM_CTX - 2000) * 3 && messages.length > 4) { messages.splice(2, 2); cut = true; }
+      // Wat is weggekort staat nog wel als lijstje in de opdracht, zodat het model niet opnieuw begint.
+      if (cut) messages[1] = { ...messages[1], content: first + `\nSTEPS ALREADY TAKEN IN THIS ATTEMPT (their output was removed to save room; do not repeat them):\n${[...new Set(taken)].join('\n')}\n` };
     }
     return 'Te veel stappen zonder de deeltaak af te ronden.';
   }
