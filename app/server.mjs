@@ -228,7 +228,7 @@ const server = http.createServer(async (req, res) => {
       execFile('explorer.exe', [path.normalize(c.folder)], () => {}); return json({ ok: true });
     }
     if (url.pathname === '/api/rename') { const c = mine(b.chat), t = String(b.title || '').trim().slice(0, 80); if (!c || !t) return json({ error: 'Geen geldige naam.' }, 400); c.title = t; chats.save(c); castState(u.id); return json({ ok: true }); }
-    if (url.pathname === '/api/delete') { const c = mine(b.chat); if (!c) return json({ error: 'Deze chat bestaat niet meer.' }, 404); if (s.active === c) return json({ error: 'Stop eerst de opdracht in deze chat.' }, 409); if (s.run?.chat === c) s.run = null; chats.remove(c.id); castState(u.id); return json({ ok: true }); }
+    if (url.pathname === '/api/delete') { const c = mine(b.chat); if (!c) return json({ error: 'Deze chat bestaat niet meer.' }, 404); if (s.active === c) { s.run?.stop(); await new Promise(r => { const t0 = Date.now(), k = setInterval(() => { if (s.active !== c || Date.now() - t0 > 5000) { clearInterval(k); r(); } }, 50); }); } if (s.run?.chat === c) s.run = null; chats.remove(c.id); castState(u.id); return json({ ok: true }); }
     if (url.pathname === '/api/prefs') { if (!usable(b.provider, u)) return json({ error: 'Onbekende aanbieder.' }, 400); s.pref.set(b.provider, b); return json({ ok: true }); }
     if (url.pathname === '/api/system') { s.p.setSystem(b.system); castState(u.id); return json({ ok: true }); }
     if (url.pathname === '/api/project/save') {

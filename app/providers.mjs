@@ -128,8 +128,10 @@ export function fits(s, v) {
   return s.type ? typeof v === s.type : true;
 }
 export function parseJson(out, schema) {
-  const t = out.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/```(?:json)?/g, '');
-  const tries = [t, t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)];
+  // Eerst zonder iets weg te halen, zodat codeblokken binnen een antwoord blijven staan.
+  const raw = out.replace(/<think>[\s\S]*?<\/think>/g, ''), t = raw.replace(/```(?:json)?/g, '');
+  const cut = s => s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1);
+  const tries = [raw, cut(raw), t, cut(t)];
   for (const s of tries) { try { const v = JSON.parse(s); if (fits(schema, v)) return v; } catch {} }
   return null;
 }
