@@ -72,6 +72,13 @@ label{display:block;font-size:14px;color:var(--mut);margin:0 0 13px}dialog input
 <dialog id="dset" aria-label="Instellingen"><h2>Instellingen</h2>
 <div id="usebox" hidden><p class="mut" id="usetxt"></p><div class="row" style="justify-content:flex-start"><button class="sec" id="usebtn"></button></div></div>
 <div id="acct" hidden><p class="mut" id="who"></p><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="sec" id="bpw">Wachtwoord wijzigen</button><button class="sec" id="badm" hidden>Beheer</button><button class="sec" id="bout">Uitloggen</button></div></div>
+<div id="farbox" hidden><h3>Toegang op afstand</h3><p class="mut" id="farst"></p>
+<label><span id="farpwl">Wachtwoord (minstens 10 tekens)</span><input type="password" id="farpw" autocomplete="new-password" maxlength="200"></label>
+<label>Wachtwoord nog een keer<input type="password" id="farpw2" autocomplete="new-password" maxlength="200"></label>
+<label>Cloudflare tunnel (naam, leeg als je zelf een proxy regelt)<input type="text" id="fartun" spellcheck="false" placeholder="stapvoorstap"></label>
+<label>Adres<input type="text" id="farhost" spellcheck="false" placeholder="chat.voorbeeld.nl"></label>
+<p class="mut">Wie het wachtwoord kent, kan alles wat jij hier kunt, ook commando's op deze pc laten uitvoeren. Kies dus een sterk wachtwoord.</p>
+<div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="pri" id="farsave">Opslaan</button><button class="sec" id="faroff" hidden>Uitzetten</button></div></div>
 <label>Systeemprompt (geldt voor alle chats)<textarea id="system" maxlength="20000" placeholder="Bijvoorbeeld: antwoord altijd in het Nederlands en schrijf korte code met uitleg."></textarea></label>
 <label>Aanbieder<select id="prov"></select></label>
 <div id="cloud" hidden><label id="urlbox">Adres<input type="text" id="url" placeholder="https://voorbeeld.nl/v1" spellcheck="false"></label>
@@ -184,7 +191,7 @@ function editProject(p){$('prjt').textContent=p?'Project bewerken':'Nieuw projec
  $('psave').onclick=async()=>{const j=await post('/api/project/save',{id:p?p.id:'',name:$('pname').value,instructions:$('pins').value,folder:$('pfolder').value});if(j){$('dprj').close();if(!p){project=j.id;newChat(j.id)}}};
  $('pdel').onclick=()=>{$('dprj').close();askDel('Project verwijderen?',p.name,'De instructies verdwijnen. De chats blijven als losse chats bestaan, en je bestanden blijven staan.',async()=>{if(await post('/api/project/delete',{id:p.id})&&project===p.id){project='';if(!chat)newChat()}})};$('dprj').showModal()}
 $('pno').onclick=()=>$('dprj').close();
-$('openf').onclick=()=>ME.service?showFiles():post('/api/open',{chat});
+$('openf').onclick=()=>ME.service||ME.remote?showFiles():post('/api/open',{chat});
 const kb=n=>n<1024?n+' B':n<1048576?Math.round(n/1024)+' kB':(n/1048576).toFixed(1)+' MB';
 async function showFiles(){const j=await get('/api/files?chat='+chat);const link=(p,t,c)=>{const a=el('a',c||'',t||p);a.href=j.view+p.split('/').map(encodeURIComponent).join('/');a.target='_blank';a.rel='noopener noreferrer';return a};
  const site=j.files.find(f=>f.path==='index.html')||j.files.find(f=>/\.html?$/i.test(f.path));$('fsite').replaceChildren(...(site?[link(site.path,'Website openen','pri')]:[]));if(site)$('fsite').style.margin='0 0 14px';
@@ -265,7 +272,7 @@ if(ME.service&&ME.user){$('acct').hidden=false;$('who').textContent='Ingelogd al
  $('aopen').onchange=()=>post('/api/admin/open',{open:$('aopen').checked});
  $('ainv').onclick=async()=>{const j=await post('/api/admin/invite');if(j)$('acode').textContent=j.code}}
 if(LIMITED){$('folder').parentElement.hidden=true;$('auto').parentElement.hidden=true}
-if(ME.service){$('openf').title='Bestanden';$('openf').ariaLabel='Bestanden van deze chat'}
+if(ME.service||ME.remote){$('openf').title='Bestanden';$('openf').ariaLabel='Bestanden van deze chat'}
 // Modus kiezen bij de eerste start, en later wisselen bij Instellingen.
 async function setUse(m){const j=await post('/api/mode',{mode:m});if(!j)return false;if((m==='service')===!!ME.service)return true;
  $('choose').hidden=false;$('choose').firstChild.replaceChildren(el('h1','',m==='service'?'Service starten':'Terug naar alleen voor jou'),el('p','mut','Even geduld, de app start opnieuw op.'));
@@ -275,5 +282,15 @@ if(!ME.service&&!ME.forced){$('usebox').hidden=false;$('usetxt').textContent='De
  $('usebtn').onclick=()=>askDel('Als service instellen?','Mensen kunnen dan via het netwerk een account maken en inloggen. Het eerste account dat je maakt wordt beheerder.','Je eigen chats blijven bewaard en komen terug als je weer overschakelt naar alleen voor jou. Windows kan vragen of de app het netwerk mag gebruiken.',()=>{$('dset').close();setUse('service')},'Als service instellen')}
 if(ME.service&&ME.user?.admin&&ME.here){$('usebox').hidden=false;$('usetxt').textContent='Deze app draait als service voor anderen.';$('usebtn').textContent='Terug naar alleen voor mij';
  $('usebtn').onclick=()=>askDel('Terug naar alleen voor jou?','De service stopt: anderen kunnen niet meer inloggen. Hun accounts en chats blijven bewaard.','Je kunt later weer overschakelen naar een service.',()=>{$('dset').close();setUse('personal')},'Terugzetten')}
-if(ME.service&&!ME.user)showLogin();else boot();
+// Toegang op afstand: inloggen met alleen een wachtwoord, en instellen op deze pc.
+function showFarLogin(){$('lsub').textContent='Log in met het wachtwoord voor toegang op afstand.';$('lname').parentElement.hidden=$('linvbox').hidden=$('lswitch').hidden=true;$('lname').required=false;$('lerr').textContent='';
+ $('lform').onsubmit=async e=>{e.preventDefault();$('lgo').disabled=true;let j;try{j=await(await fetch('/api/remote/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:$('lpw').value})})).json()}catch{j={error:'De app reageert niet.'}}$('lgo').disabled=false;if(j.error){$('lerr').textContent=j.error;$('lpw').select()}else location.reload()};
+ $('login').hidden=false;$('lpw').focus()}
+if(ME.remote&&ME.user){$('acct').hidden=false;$('who').textContent='Op afstand ingelogd.';$('bpw').hidden=true;$('bout').onclick=async()=>{if(await post('/api/remote/logout'))location.reload()};$('folder').parentElement.hidden=true}
+function drawFar(s){$('farst').textContent=s.on?(s.tunnel?(s.running?'Aan. Bereikbaar via '+(s.host||'de tunnel '+s.tunnel)+'.':'Aan, maar de tunnel draait niet'+(s.error?': '+s.error:'.')):'Aan. Je regelt zelf hoe de app van buiten bereikbaar is.'):'Uit. De app is alleen op deze pc bereikbaar.';
+ $('farpwl').textContent=s.on?'Nieuw wachtwoord (leeg laten om het te houden)':'Wachtwoord (minstens 10 tekens)';$('faroff').hidden=!s.on;$('fartun').value=s.tunnel;$('farhost').value=s.host;$('farpw').value=$('farpw2').value=''}
+if(ME.afstand){$('farbox').hidden=false;drawFar(ME.afstand);
+ $('farsave').onclick=async()=>{if($('farpw').value!==$('farpw2').value){oops('De twee wachtwoorden zijn niet gelijk.');return}const j=await post('/api/remote/set',{password:$('farpw').value,tunnel:$('fartun').value,host:$('farhost').value});if(j){ME.afstand=j.status;drawFar(j.status);$('seterr').textContent=''}};
+ $('faroff').onclick=()=>askDel('Toegang op afstand uitzetten?','De app is daarna alleen op deze pc bereikbaar, en de tunnel stopt.','Wie op afstand ingelogd is, wordt uitgelogd.',async()=>{const j=await post('/api/remote/off');if(j){ME.afstand=j.status;drawFar(j.status)}},'Uitzetten')}
+if(ME.remote&&!ME.user)showFarLogin();else if(ME.service&&!ME.user)showLogin();else boot();
 </script></body></html>

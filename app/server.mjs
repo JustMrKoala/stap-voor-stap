@@ -13,6 +13,7 @@ import * as chats from './chats.mjs';
 import * as projects from './projects.mjs';
 import * as prefs from './prefs.mjs';
 import * as accounts from './accounts.mjs';
+import * as remote from './remote.mjs';
 
 // Persoonlijke modus: alleen deze pc, een gebruiker. Servicemodus: accounts, inloggen, bereikbaar in het netwerk.
 // Bij de eerste start kies je zelf; SERVICE=1, SERVICE=0 of --service gaan voor.
@@ -89,13 +90,18 @@ function begin(u, c, o) {
 const cookie = (req, name) => (req.headers.cookie || '').split(/;\s*/).map(x => x.split('=')).find(x => x[0] === name)?.[1] || '';
 const ipOf = req => (process.env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '';
 const secure = req => req.socket.encrypted || process.env.COOKIE_SECURE === '1' || (process.env.TRUST_PROXY === '1' && req.headers['x-forwarded-proto'] === 'https');
+// Toegang op afstand (persoonlijk): een eigen cookie, altijd Secure als het verzoek via https of Cloudflare komt.
+const farCookie = (req, res, v, age) => res.setHeader('set-cookie', `svr=${v}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${age}` + (req.headers['cf-connecting-ip'] || secure(req) || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''));
 const setCookie = (req, res, v, age) => res.setHeader('set-cookie', `svs=${v}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${age}` + (secure(req) ? '; Secure' : ''));
 const TYPES = { '.html': 'text/html', '.htm': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain', '.md': 'text/plain', '.py': 'text/plain', '.csv': 'text/plain', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.mp4': 'video/mp4', '.woff2': 'font/woff2' };
 
 const server = http.createServer(async (req, res) => {
   const json = (o, s = 200) => { if (!res.headersSent) res.writeHead(s, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   try {
-    if (!SERVICE && !HOSTS.has(req.headers.host)) return json({ error: 'host' }, 403);
+    // Persoonlijk en niet via localhost (of via Cloudflare): alleen als toegang op afstand aan staat, en dan met wachtwoord.
+    const far = !SERVICE && (!HOSTS.has(req.headers.host) || !!req.headers['cf-connecting-ip']);
+    if (far && !remote.isOn()) return json({ error: 'host' }, 403);
+    const farIn = far && remote.valid(cookie(req, 'svr'));
     const url = new URL(req.url, 'http://x');
 
     // Bestanden van een chat bekijken. De link zelf is de toegang; de pagina draait in een zandbak zonder toegang tot de app.
@@ -114,16 +120,18 @@ const server = http.createServer(async (req, res) => {
 
     const sess = SERVICE ? accounts.session(cookie(req, 'svs')) : null;
     if (url.pathname === '/') {
-      const me = SERVICE ? { service: true, user: sess?.user || null, setup: accounts.needsSetup(), open: accounts.isOpen(), here: here(req) && !FORCED } : { service: false, user: LOCAL, choose: needsChoice(), forced: !!FORCED };
+      const me = SERVICE ? { service: true, user: sess?.user || null, setup: accounts.needsSetup(), open: accounts.isOpen(), here: here(req) && !FORCED }
+        : far ? { service: false, remote: true, login: !farIn, user: farIn ? LOCAL : null, forced: true }
+        : { service: false, user: LOCAL, choose: needsChoice(), forced: !!FORCED, afstand: here(req) ? remote.status() : null };
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' });
-      return res.end(PAGE().replace('__TOKEN__', SERVICE ? sess?.csrf || '' : TOKEN).replace('"__ME__"', JSON.stringify(me).replace(/</g, '\\u003c')));
+      return res.end(PAGE().replace('__TOKEN__', SERVICE ? sess?.csrf || '' : far && !farIn ? '' : TOKEN).replace('"__ME__"', JSON.stringify(me).replace(/</g, '\\u003c')));
     }
 
     // Een POST moet JSON zijn en van deze site komen.
     let b = {};
     if (req.method === 'POST') {
       if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json({ error: 'Verkeerd soort verzoek.' }, 415);
-      if (SERVICE && req.headers.origin) { let h = ''; try { h = new URL(req.headers.origin).host; } catch {} if (h !== req.headers.host) return json({ error: 'Verzoek van een andere site geweigerd.' }, 403); }
+      if ((SERVICE || far) && req.headers.origin) { let h = ''; try { h = new URL(req.headers.origin).host; } catch {} if (h !== req.headers.host) return json({ error: 'Verzoek van een andere site geweigerd.' }, 403); }
       let raw = ''; req.setEncoding('utf8'); for await (const d of req) { raw += d; if (raw.length > 1e6) return json({ error: 'te groot' }, 413); }
       b = JSON.parse(raw || '{}'); if (!b || typeof b !== 'object') b = {};
     } else if (req.method !== 'GET') return json({ error: 'niet gevonden' }, 404);
@@ -135,6 +143,14 @@ const server = http.createServer(async (req, res) => {
         setCookie(req, res, r.token, 30 * 86400); return json({ ok: true });
       } catch (e) { return json({ error: e.message }, 400); }
     }
+
+    // Inloggen op afstand met het wachtwoord uit de instellingen.
+    if (far && req.method === 'POST' && url.pathname === '/api/remote/login') {
+      try { farCookie(req, res, await remote.login(b.password, req.headers['cf-connecting-ip'] || req.socket.remoteAddress || ''), 30 * 86400); return json({ ok: true }); }
+      catch (e) { return json({ error: e.message }, 400); }
+    }
+    if (far && url.pathname === '/api/remote/logout') { farCookie(req, res, '', 0); return json({ ok: true }); }
+    if (far && !farIn) return json({ error: 'Log eerst in.', login: true }, 401);
 
     let u;
     if (SERVICE) {
@@ -183,6 +199,18 @@ const server = http.createServer(async (req, res) => {
       if ((m === 'service') !== SERVICE) setTimeout(relisten, 100);
       return;
     }
+    // Toegang op afstand instellen kan alleen op deze pc zelf.
+    if (url.pathname.startsWith('/api/remote/')) {
+      if (far || !here(req)) return json({ error: 'Dit kan alleen op de pc waar de app draait.' }, 403);
+      if (url.pathname === '/api/remote/set') {
+        if (b.password || !remote.isOn()) await remote.setPassword(b.password);
+        remote.setTunnel(b.tunnel, b.host); remote.startTunnel(PORT);
+        await new Promise(r => setTimeout(r, 1500)); return json({ ok: true, status: remote.status() });
+      }
+      if (url.pathname === '/api/remote/off') { remote.turnOff(); return json({ ok: true, status: remote.status() }); }
+      if (url.pathname === '/api/remote/status') return json({ ok: true, status: remote.status() });
+      return json({ error: 'niet gevonden' }, 404);
+    }
     if (url.pathname === '/api/logout') { accounts.logout(cookie(req, 'svs')); setCookie(req, res, '', 0); return json({ ok: true }); }
     if (url.pathname === '/api/password') { const r = await accounts.changePassword(u.id, b.old, b.password); setCookie(req, res, r.token, 30 * 86400); return json({ ok: true }); }
     if (url.pathname === '/api/start') {
@@ -223,7 +251,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/stop') { s.run?.stop(); return json({ ok: true }); }
     if (url.pathname === '/api/approve') { s.run?.approvals.get(b.id)?.(!!b.ok); return json({ ok: true }); }
     if (url.pathname === '/api/open') {
-      if (SERVICE) return json({ error: 'Gebruik de knop Bestanden.' }, 400);
+      if (SERVICE || far) return json({ error: 'Gebruik de knop Bestanden.' }, 400);
       const c = mine(b.chat); if (!c?.folder || !fs.existsSync(c.folder)) return json({ error: 'Deze chat heeft nog geen map.' }, 404);
       execFile('explorer.exe', [path.normalize(c.folder)], () => {}); return json({ ok: true });
     }
@@ -276,6 +304,7 @@ function relisten() {
   SERVICE = chosen === 'service'; HOST = hostFor();
   for (const c of clients) c.res.end(); clients.clear();
   server.close(() => { server.listen(PORT, HOST, ready); });
+  if (SERVICE) remote.stopTunnel(); else remote.startTunnel(PORT);
   server.closeAllConnections();
 }
 const ready = () => {
@@ -284,6 +313,7 @@ const ready = () => {
   if (!ready.done) browse(); ready.done = true;
 };
 server.listen(PORT, HOST, ready);
+if (!SERVICE) remote.startTunnel(PORT);
 // Niets laten rondslingeren als de app sluit.
 let closing = false;
 const bye = () => { if (closing) return; closing = true; for (const s of stores.values()) { s.run?.stop(); if (s.active) chats.save(s.active); } procs.stopAll(true); process.exit(0); };

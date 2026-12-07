@@ -78,6 +78,15 @@ Instellingen via omgevingsvariabelen:
 
 Zet de service achter een reverse proxy met https (bijvoorbeeld Caddy of nginx) voordat je hem op internet zet. Sleutels versleuteld bewaren werkt alleen op Windows. Op Linux geef je ze mee als omgevingsvariabele, zoals `GROQ_API_KEY`.
 
+## Toegang op afstand (alleen voor jou)
+
+Wil je je eigen app ook buiten huis gebruiken, zonder er een service van te maken? Zet dan bij Instellingen onder Toegang op afstand een wachtwoord van minstens 10 tekens. Zolang dat uit staat, weigert de app alles wat niet van deze pc zelf komt.
+
+- Van buiten zie je eerst een inlogscherm. Na inloggen kun je alles wat je op de pc kunt, ook commando's laten uitvoeren. Kies dus een sterk wachtwoord.
+- Na vijf foute pogingen moet je steeds langer wachten. Een nieuw wachtwoord of uitzetten logt iedereen op afstand uit.
+- Instellen en uitzetten kan alleen op de pc zelf.
+- Met [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) start de app zelf een Cloudflare tunnel. Maak die eenmalig aan met `cloudflared tunnel create <naam>` en `cloudflared tunnel route dns <naam> <adres>`, en vul de naam en het adres in bij Instellingen. De tunnel draait zolang de app draait.
+
 ## Privacy en veiligheid
 
 - De app luistert alleen op 127.0.0.1 en gebruikt per start een geheim token.
