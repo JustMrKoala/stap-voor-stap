@@ -14,6 +14,7 @@ import * as projects from './projects.mjs';
 import * as prefs from './prefs.mjs';
 import * as accounts from './accounts.mjs';
 import * as remote from './remote.mjs';
+import * as files from './files.mjs';
 
 // Persoonlijke modus: alleen deze pc, een gebruiker. Servicemodus: accounts, inloggen, bereikbaar in het netwerk.
 // Bij de eerste start kies je zelf; SERVICE=1, SERVICE=0 of --service gaan voor.
@@ -51,6 +52,8 @@ projects.reserve(chats.ownsFolder);
 const moved = chats.relocate(PROJECTS, c => rootOf(chats.ownerOf(c))); if (moved) console.log(`${moved} chats wijzen nu naar de map projects op de nieuwe plek.`);
 try { if (chats.migrate(PROJECTS, t => projects.freshFolder(PROJECTS, t))) console.log('Bestaande chats hebben nu een eigen map in projects.'); } catch (e) { console.error('Verhuizen van chats mislukt: ' + e.message); }
 
+{ const used = chats.allFiles(); files.sweep(projects.DIR, used); let us = []; try { us = fs.readdirSync(path.join(projects.DIR, 'gebruikers')); } catch {} for (const x of us) files.sweep(dataOf(x), used); }
+
 const clients = new Set();  // { res, uid }
 const busy = () => [...stores.values()].filter(s => s.active).length;
 // Nooit twee modellen tegelijk in het videogeheugen: los wat deze app eerder laadde (alleen persoonlijk).
@@ -75,7 +78,7 @@ function launch(u, c, job) {
   job().catch(e => emitTo(c)({ t: 'end', ok: false, text: e.message })).finally(() => {
     clearInterval(timer);
     const run = s.run;
-    if (run?.outcome && !run.logged) { run.logged = true; c.history.push({ request: run.request, outcome: run.outcome, chat: !run.tasks.length }); c.history = c.history.slice(-20); }
+    if (run?.outcome && !run.logged) { run.logged = true; c.history.push({ request: run.request, outcome: run.outcome, chat: !run.tasks.length, ...(run.given?.length ? { files: run.given } : {}) }); c.history = c.history.slice(-20); }
     // alleen gepraat: geen lege map achterlaten (rmdir lukt alleen als hij leeg is)
     if (c.auto && !procs.running().some(p => path.resolve(p.root) === path.resolve(c.folder))) { try { fs.rmdirSync(c.folder); } catch {} }
     c.updated = Date.now(); s.active = null; chats.save(c); castState(u.id);
@@ -83,7 +86,7 @@ function launch(u, c, job) {
 }
 function begin(u, c, o) {
   const s = S(u);
-  s.run = new Run({ ...o, autoRun: o.autoRun && !limited(u), noCommands: limited(u), history: c.history, chatId: c.id, instructions: s.p.forChat(c.project) }, emitTo(c)); s.run.chat = c;
+  s.run = new Run({ ...o, autoRun: o.autoRun && !limited(u), noCommands: limited(u), history: c.history, chatId: c.id, instructions: s.p.forChat(c.project), mediaFile: m => files.sendable(dataOf(u.id), m) }, emitTo(c)); s.run.chat = c; s.run.given = o.files || [];
   const run = s.run; launch(u, c, async () => { await only(run.provider === 'ollama' ? run.model : ''); await run.start(); });
 }
 
@@ -129,11 +132,14 @@ const server = http.createServer(async (req, res) => {
 
     // Een POST moet JSON zijn en van deze site komen.
     let b = {};
+    const upload = req.method === 'POST' && url.pathname === '/api/upload';
     if (req.method === 'POST') {
-      if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json({ error: 'Verkeerd soort verzoek.' }, 415);
+      if (!(upload ? /^application\/octet-stream$/ : /^application\/json\b/).test(req.headers['content-type'] || '')) return json({ error: 'Verkeerd soort verzoek.' }, 415);
       if ((SERVICE || far) && req.headers.origin) { let h = ''; try { h = new URL(req.headers.origin).host; } catch {} if (h !== req.headers.host) return json({ error: 'Verzoek van een andere site geweigerd.' }, 403); }
-      let raw = ''; req.setEncoding('utf8'); for await (const d of req) { raw += d; if (raw.length > 1e6) return json({ error: 'te groot' }, 413); }
-      b = JSON.parse(raw || '{}'); if (!b || typeof b !== 'object') b = {};
+      if (!upload) {  // een bijlage wordt pas gelezen als duidelijk is wie hem stuurt
+        let raw = ''; req.setEncoding('utf8'); for await (const d of req) { raw += d; if (raw.length > 1e6) return json({ error: 'te groot' }, 413); }
+        b = JSON.parse(raw || '{}'); if (!b || typeof b !== 'object') b = {};
+      }
     } else if (req.method !== 'GET') return json({ error: 'niet gevonden' }, 404);
 
     // Inloggen en aanmelden (alleen servicemodus).
@@ -164,7 +170,21 @@ const server = http.createServer(async (req, res) => {
     const s = S(u), mine = id => { const c = chats.get(String(id || '')); return c && chats.ownerOf(c) === u.id ? c : null; };
     const admin = () => { if (!u.admin) throw Object.assign(new Error('Alleen de beheerder kan dit.'), { code: 403 }); };
 
+    if (upload) {
+      const root = dataOf(u.id), view = req.headers['x-view'];
+      try {
+        const m = view ? await files.putView(root, view, req) : await files.put(root, decodeURIComponent(req.headers['x-name'] || ''), req, limited(u) ? 25e6 : 200e6, limited(u) ? 500e6 : Infinity);
+        return json({ ok: true, file: m });
+      } catch (e) { res.setHeader('connection', 'close'); return json({ error: e.message }, 400); }
+    }
     if (req.method === 'GET') {
+      // Een plaatje of geluid bij een bericht. Alleen soorten die geen script kunnen bevatten.
+      if (url.pathname === '/api/attachment') {
+        let m, f; try { [m] = files.info(dataOf(u.id), [url.searchParams.get('id')]); f = files.sendable(dataOf(u.id), m); } catch {}
+        if (!f) return json({ error: 'niet gevonden' }, 404);
+        res.writeHead(200, { 'content-type': m.mime, 'content-length': fs.statSync(f).size, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'private, max-age=3600' });
+        return fs.createReadStream(f).pipe(res);
+      }
       if (url.pathname === '/api/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
         res.write(`data: ${JSON.stringify(state(u))}\n\n`);
@@ -229,9 +249,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/start') {
       if (s.active) return json({ error: 'Er loopt al een opdracht. Wacht even of stop die eerst.' }, 409);
       if (SERVICE && busy() >= MAX_RUNS) return json({ error: `Het is nu druk: er lopen al ${MAX_RUNS} opdrachten. Probeer het zo opnieuw.` }, 429);
+      let given; try { given = files.info(dataOf(u.id), b.files); } catch (e) { return json({ error: e.message }, 400); }
       const text = String(b.request || '').trim(), provider = b.provider || 'ollama';
       if (!b.model) return json({ error: 'Kies eerst een model.' }, 400);
-      if (!text) return json({ error: 'Typ eerst een opdracht.' }, 400);
+      if (!text) return json({ error: given.length ? 'Typ erbij wat er met het bestand moet gebeuren.' : 'Typ eerst een opdracht.' }, 400);
       if (!usable(provider, u)) return json({ error: 'Onbekende aanbieder.' }, 400);
       const old = b.chat ? mine(b.chat) : null; if (b.chat && !old) return json({ error: 'Deze chat bestaat niet meer.' }, 404);
       const proj = s.p.get(old ? old.project : b.project), root = rootOf(u.id);
@@ -244,12 +265,14 @@ const server = http.createServer(async (req, res) => {
       if (!proj && !pick && old?.folder && !old.auto) folder = old.folder;  // een bestaande chat blijft in zijn eigen map
       if (auto && !proj) { fs.mkdirSync(root, { recursive: true }); folder = old?.auto ? path.join(root, old.auto) : projects.freshFolder(root, text.split(/\s+/).slice(0, 8).join(' ')); fs.mkdirSync(folder, { recursive: true }); }
       const bad = checkFolder(folder); if (bad) return json({ error: bad }, 400);
+      if (given.length) try { given = files.place(dataOf(u.id), given, folder); } catch (e) { return json({ error: 'De bijlage kon niet naar de werkmap: ' + e.message }, 400); }
       const c = old || chats.create(text, proj?.id, u.id);
+      if (given.length) c.uploads = [...new Set([...chats.filesOf(c), ...given.map(f => f.id)])];
       c.mode = b.mode === 'chat' ? 'chat' : 'code';
       if (c.folder && c.folder !== folder) c.history = [];
       if (auto && !proj) c.auto = path.basename(folder); else delete c.auto;
-      c.folder = folder; c.last = { provider, model: String(b.model), folder, request: text, maxAttempts: Math.max(0, b.maxAttempts | 0), autoRun: !!b.autoRun, mode: c.mode };
-      emitTo(c)({ t: 'request', text, model: c.last.model });
+      c.folder = folder; c.last = { provider, model: String(b.model), folder, request: text, maxAttempts: Math.max(0, b.maxAttempts | 0), autoRun: !!b.autoRun, mode: c.mode, files: given };
+      emitTo(c)({ t: 'request', text, model: c.last.model, ...(given.length ? { files: given } : {}) });
       begin(u, c, c.last);
       if (s.run.request !== text) emitTo(c)({ t: 'note', level: 'warn', text: 'Opgevat als: ' + s.run.request });
       return json({ ok: true, chat: c.id });
@@ -280,7 +303,7 @@ const server = http.createServer(async (req, res) => {
       try { fs.mkdirSync(full); } catch (e) { return json({ error: 'De map kon niet worden gemaakt: ' + e.code }, 400); }
       return json({ ok: true, path: full });
     }
-    if (url.pathname === '/api/delete') { const c = mine(b.chat); if (!c) return json({ error: 'Deze chat bestaat niet meer.' }, 404); if (s.active === c) { s.run?.stop(); await new Promise(r => { const t0 = Date.now(), k = setInterval(() => { if (s.active !== c || Date.now() - t0 > 5000) { clearInterval(k); r(); } }, 50); }); } if (s.run?.chat === c) s.run = null; chats.remove(c.id); castState(u.id); return json({ ok: true }); }
+    if (url.pathname === '/api/delete') { const c = mine(b.chat); if (!c) return json({ error: 'Deze chat bestaat niet meer.' }, 404); if (s.active === c) { s.run?.stop(); await new Promise(r => { const t0 = Date.now(), k = setInterval(() => { if (s.active !== c || Date.now() - t0 > 5000) { clearInterval(k); r(); } }, 50); }); } if (s.run?.chat === c) s.run = null; files.drop(dataOf(u.id), chats.filesOf(c)); chats.remove(c.id); castState(u.id); return json({ ok: true }); }
     if (url.pathname === '/api/prefs') { if (!usable(b.provider, u)) return json({ error: 'Onbekende aanbieder.' }, 400); s.pref.set(b.provider, b); return json({ ok: true }); }
     if (url.pathname === '/api/system') { s.p.setSystem(b.system); castState(u.id); return json({ ok: true }); }
     if (url.pathname === '/api/project/save') {
@@ -313,7 +336,7 @@ const server = http.createServer(async (req, res) => {
       admin(); const id = String(b.id);
       accounts.remove(id, u.id);
       const st = stores.get(id); if (st) { st.run?.stop(); stores.delete(id); }
-      chats.removeOwner(id); for (const c of clients) if (c.uid === id) c.res.end();
+      chats.removeOwner(id); fs.rmSync(path.join(dataOf(id), 'bijlagen'), { recursive: true, force: true }); for (const c of clients) if (c.uid === id) c.res.end();
       return json({ ok: true });
     }
     json({ error: 'niet gevonden' }, 404);

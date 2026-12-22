@@ -24,6 +24,16 @@ Een lokale AI app die ook met kleine modellen betrouwbaar werkt. Het model mag n
 - Met het mapje boven het invoerveld kies je de werkmap op de pc waar de app draait. In een bestaande chat geldt een nieuwe map vanaf je volgende opdracht.
 - npm en cargo draaien altijd in de map met `package.json` of `Cargo.toml`, nooit erboven.
 
+## Bestanden meesturen
+
+Voeg bestanden toe met de paperclip, door ze in het venster te slepen of door een schermafbeelding te plakken. Dat werkt in beide modi. Het origineel komt in de map `bijlagen` van de werkmap, tenzij precies dat bestand er al staat.
+
+- **Afbeeldingen en geluid** gaan direct naar het model als dat ze aankan. De app vraagt dat na bij de aanbieder. Zegt die niets, dan probeert de app het één keer met een klein verzoek.
+- Grote foto's worden verkleind en geluid wordt omgezet naar wav (hoogstens 10 minuten), alleen voor het model. Het origineel blijft zoals het was.
+- **Kan het model het niet, of is het een ander soort bestand,** dan krijgt het een verwijzing naar het bestand. In de codemodus kan het daar een commando of script op loslaten. In de chatmodus zegt het eerlijk dat het er niet in kan kijken.
+- **Tekstbestanden** leest de AI zelf, ook in de chatmodus.
+- Een vervolgvraag over "de foto" of "dat bestand" stuurt de bijlage opnieuw mee.
+
 ## Wat je nodig hebt
 
 - Windows 10 of 11 (het bewaren van sleutels gebruikt Windows DPAPI)
@@ -96,7 +106,7 @@ Wil je je eigen app ook buiten huis gebruiken, zonder er een service van te make
 
 - De app luistert alleen op 127.0.0.1 en gebruikt per start een geheim token.
 - API sleutels worden op verzoek versleuteld bewaard met Windows DPAPI, alleen leesbaar voor jouw Windows account.
-- Zoekvragen gaan naar DuckDuckGo, Bing of Wikipedia, en vragen naar plekken naar OpenStreetMap (Nominatim). Bij een cloudaanbieder gaan je vragen en de inhoud van projectbestanden naar die aanbieder.
+- Zoekvragen gaan naar DuckDuckGo, Bing of Wikipedia, en vragen naar plekken naar OpenStreetMap (Nominatim). Bij een cloudaanbieder gaan je vragen, je bijlagen en de inhoud van projectbestanden naar die aanbieder.
 - Pagina's op je eigen pc of in je thuisnetwerk worden nooit geopend.
 - Bestanden buiten de projectmap kan de AI niet aanraken.
 

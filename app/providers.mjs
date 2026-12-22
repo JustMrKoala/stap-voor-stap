@@ -117,6 +117,51 @@ export async function models(id) {
   return arr.map(m => String(m.id || m.name || '').replace(/^models\//, '')).filter(n => n && !/embed|whisper|tts|guard|moderation|dall-e|image|rerank|transcri|audio|realtime|veo|imagen|speech|\bocr\b/i.test(n)).sort().map(name => ({ name }));
 }
 
+// Kan dit model plaatjes of geluid aan? true of false als de aanbieder het zegt, null als het onbekend is.
+const probed = new Map();  // uitkomst van een proef, zolang de app draait
+const SEES = /claude|gpt-4o|gpt-4\.1|gpt-[5-9]|\bo[134]\b(?!-mini)|gemini|gemma-?[34]|llava|pixtral|[-_\/.\d]vl\b|vision|minicpm-?v|moondream|llama-?4|internvl|omni/i, HEARS = /gemini|voxtral|gemma-?3n|gpt-(4o-)?audio|audio-preview|qwen[\d.]*-omni/i;
+export async function senses(provider, model, guess = false) {
+  const no = { image: false, audio: false };
+  if (provider === 'bundel') { const all = await Promise.all(members.map(m => senses(m.provider, m.model, true).catch(() => ({})))); return { image: all.some(a => a.image), audio: all.some(a => a.audio) }; }
+  const quick = async (u, o = {}) => { try { const r = await fetch(u, { ...o, redirect: 'error', signal: AbortSignal.timeout(8000) }); return r.ok ? await r.json() : null; } catch { return null; } };
+  if (provider === 'ollama') {
+    const c = (await quick(OLLAMA + '/api/show', { method: 'POST', body: JSON.stringify({ model }) }))?.capabilities;
+    return c ? { image: c.includes('vision'), audio: c.includes('audio') } : no;
+  }
+  const { x, url, headers } = endpoint(provider), found = { image: null, audio: null };
+  if (isLocal(provider)) {
+    const base = url.replace(/\/v1$/, ''), p = await quick(base + '/props', { headers });
+    if (p?.modalities) return { image: !!p.modalities.vision, audio: !!p.modalities.audio };  // llama.cpp
+    const l = provider === 'lmstudio' && await quick(base + '/api/v0/models/' + encodeURIComponent(model).replace(/%2F/g, '/'), { headers });
+    if (l?.type) return { image: l.type === 'vlm', audio: false };
+  }
+  const j = await quick(url + '/models' + (x.kind === 'anthropic' ? '?limit=100' : ''), { headers }), m = (Array.isArray(j) ? j : j?.data || j?.models || []).find(m => String(m.id || m.name || '').replace(/^models\//, '') === model);
+  const inp = m?.architecture?.input_modalities || m?.input_modalities, cap = m?.capabilities;
+  if (Array.isArray(inp)) return { image: inp.includes('image'), audio: inp.includes('audio') };
+  if (cap && !Array.isArray(cap)) { const b = v => typeof v === 'boolean' ? v : typeof v?.supported === 'boolean' ? v.supported : null; found.image = b(cap.vision ?? cap.image_input); found.audio = b(cap.audio); }
+  if (x.kind === 'anthropic') found.audio = false;
+  for (const [k, re] of [['image', SEES], ['audio', HEARS]]) found[k] ??= probed.get([provider, model, k].join('|')) ?? (re.test(model) ? guess || null : k === 'audio' ? false : null);
+  return found;
+}
+// Onbekend: een keer een klein verzoek met het bestand erbij. Weigert de aanbieder dat, dan kan het model het niet.
+export async function tryMedia(provider, model, media, signal) {
+  const k = [provider, model, media.kind].join('|');
+  try { for await (const c of chatOne({ provider, model, messages: [{ role: 'user', content: 'Reply with only: ok', media: [media] }], temp: 0, max: 16, signal })); probed.set(k, true); return true; }
+  // Een limiet, een verkeerde sleutel of geen verbinding zegt niets over het model: die fout gewoon tonen.
+  catch (e) { if (signal.aborted || !e.status) throw e; if (e.status < 500) probed.set(k, false); return false; }
+}
+// Bijlagen bij een bericht, in de vorm die de aanbieder verwacht.
+const b64 = f => fs.readFileSync(f).toString('base64');
+const plain = ({ media, ...m }) => m;
+function withMedia(m, kind, provider) {
+  if (!m.media?.length) return plain(m);
+  if (kind === 'ollama') return { ...plain(m), images: m.media.map(f => b64(f.file)) };  // Ollama neemt ook wav via dit veld
+  const part = f => kind === 'anthropic' ? { type: 'image', source: { type: 'base64', media_type: f.mime, data: b64(f.file) } }
+    : f.kind === 'image' ? { type: 'image_url', image_url: { url: `data:${f.mime};base64,${b64(f.file)}` } }
+    : { type: 'input_audio', input_audio: provider === 'mistral' ? b64(f.file) : { data: b64(f.file), format: 'wav' } };
+  return { ...plain(m), content: [...m.media.map(part), { type: 'text', text: m.content }] };
+}
+
 const bare = s => JSON.parse(JSON.stringify(s, (k, v) => ['maxLength', 'minLength', 'maxItems', 'minItems'].includes(k) ? undefined : v));
 // Cloudmodellen hebben geen gegarandeerde grammatica: hier zelf controleren.
 export function fits(s, v) {
@@ -148,9 +193,13 @@ const sleep = (ms, signal) => new Promise((res, rej) => { const t = setTimeout(r
 export async function* chat(o) {
   if (o.provider !== 'bundel') { yield* chatOne(o); return; }
   if (!members.length) throw new Error('De bundel is leeg. Voeg bij Instellingen aanbieders toe.');
-  const now = Date.now(), free = members.filter(m => !(cool.get(tag(m)) > now));
+  // Zit er een plaatje of geluid bij, dan alleen de leden die dat aankunnen.
+  const need = [...new Set(o.messages.flatMap(m => (m.media || []).map(f => f.kind)))], able = [];
+  for (const m of members) { const c = need.length ? await senses(m.provider, m.model, true).catch(() => ({})) : {}; if (need.every(k => c[k])) able.push(m); }
+  if (!able.length) throw new Error('Geen model in de bundel kan alle bijlagen tegelijk aan.');
+  const now = Date.now(), free = able.filter(m => !(cool.get(tag(m)) > now));
   // Zitten ze allemaal in de wacht, probeer dan eerst de lid die het eerst weer mag.
-  const order = free.length ? free : [...members].sort((a, b) => cool.get(tag(a)) - cool.get(tag(b)));
+  const order = free.length ? free : [...able].sort((a, b) => cool.get(tag(a)) - cool.get(tag(b)));
   let last;
   for (const [i, m] of order.entries()) {
     const more = i < order.length - 1; let started = false;
@@ -169,7 +218,7 @@ export async function* chat(o) {
 }
 async function* chatOne({ provider = 'ollama', model, messages, schema, temp, max, signal, note, quick }) {
   if (provider === 'ollama') {
-    const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal, body: JSON.stringify({ model, messages, format: schema, stream: true, think: false, keep_alive: '15m', options: { num_ctx: NUM_CTX, temperature: temp, num_predict: max } }) });
+    const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal, body: JSON.stringify({ model, messages: messages.map(m => withMedia(m, 'ollama')), format: schema, stream: true, think: false, keep_alive: '15m', options: { num_ctx: NUM_CTX, temperature: temp, num_predict: max } }) });
     if (!r.ok) throw new Error('Ollama: ' + (await r.text()).slice(0, 300));
     for await (const l of lines(r.body)) if (l.trim()) {
       const j = JSON.parse(l); if (j.error) throw new Error('Ollama: ' + j.error);
@@ -182,18 +231,18 @@ async function* chatOne({ provider = 'ollama', model, messages, schema, temp, ma
   const msgs = schema ? messages.map((m, i) => i ? m : { ...m, content: m.content + '\n\nReply with ONLY one JSON object, no other text, that fits this JSON schema:\n' + JSON.stringify(schema) }) : messages;
   let r, waits = 0;
   // Geleerde limiet per minuut: vraag niet meer antwoordruimte dan er past (de aanbieder telt die mee).
-  const est = Math.ceil(JSON.stringify(msgs).length / 3);
+  const est = Math.ceil(JSON.stringify(msgs.map(plain)).length / 3) + msgs.flatMap(m => m.media || []).reduce((n, f) => n + (f.kind === 'image' ? 1600 : fs.statSync(f.file).size / 1000 | 0), 0);
   if (q.tpm) { const room = Math.floor(q.tpm * 0.92) - est; if (room < 700) throw tooLarge(x.name, q.tpm, est + max); max = Math.min(max, room); }
   for (let n = 0; ; n++) {
     let body, route;
     if (x.kind === 'anthropic') {
       route = '/messages';
       const merged = [];
-      for (const m of msgs.filter(m => m.role !== 'system')) if (merged.at(-1)?.role === m.role) merged.at(-1).content += '\n\n' + m.content; else merged.push({ ...m });
-      body = { model, system: msgs.filter(m => m.role === 'system').map(m => m.content).join('\n'), messages: merged, max_tokens: max, stream: true, ...(q.noTemp ? {} : { temperature: Math.min(temp, 1) }) };
+      for (const m of msgs.filter(m => m.role !== 'system')) if (merged.at(-1)?.role === m.role) { const l = merged.at(-1); l.content += '\n\n' + m.content; if (m.media) l.media = [...(l.media || []), ...m.media]; } else merged.push({ ...m });
+      body = { model, system: msgs.filter(m => m.role === 'system').map(m => m.content).join('\n'), messages: merged.map(m => withMedia(m, 'anthropic')), max_tokens: max, stream: true, ...(q.noTemp ? {} : { temperature: Math.min(temp, 1) }) };
     } else {
       route = '/chat/completions';
-      body = { model, messages: msgs, stream: true, [q.newMax ? 'max_completion_tokens' : 'max_tokens']: max, ...(q.noTemp ? {} : { temperature: temp }), ...(q.noUsage ? {} : { stream_options: { include_usage: true } }) };
+      body = { model, messages: msgs.map(m => withMedia(m, 'openai', provider)), stream: true, [q.newMax ? 'max_completion_tokens' : 'max_tokens']: max, ...(q.noTemp ? {} : { temperature: temp }), ...(q.noUsage ? {} : { stream_options: { include_usage: true } }) };
       if (schema && !q.noFormat) body.response_format = isLocal(provider) ? { type: 'json_schema', json_schema: { name: 'stap', schema: bare(schema) } } : { type: 'json_object' };
     }
     try { r = await fetch(url + route, { method: 'POST', headers, redirect: 'error', signal, body: JSON.stringify(body) }); }
@@ -226,7 +275,7 @@ async function* chatOne({ provider = 'ollama', model, messages, schema, temp, ma
       if (/response_format|json/i.test(err) && !q.noFormat && schema) { q.noFormat = true; continue; }
       if (!q.noFormat && schema) { q.noFormat = true; continue; }
     }
-    throw new Error(`${x.name}: ${r.status} ${err}`);
+    throw Object.assign(new Error(`${x.name}: ${r.status} ${err}`), { status: r.status });
   }
   const t0 = Date.now(); let tokens = 0, pieces = 0;
   for await (const l of lines(r.body)) {

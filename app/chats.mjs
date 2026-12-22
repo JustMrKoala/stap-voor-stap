@@ -13,6 +13,8 @@ for (const f of fs.readdirSync(DIR)) if (/^[a-f0-9]{16}\.json$/.test(f)) {
 }
 export const get = id => chats.get(id);
 export const ownsFolder = name => [...chats.values()].some(c => c.auto === name);
+export const filesOf = c => c.uploads || [];
+export const allFiles = () => new Set([...chats.values()].flatMap(filesOf));
 export const ownerOf = c => c.owner || 'local';
 export const list = (owner = 'local') => [...chats.values()].filter(c => ownerOf(c) === owner).sort((a, b) => b.updated - a.updated).map(c => ({ id: c.id, title: c.title, updated: c.updated, project: c.project || '' }));
 export function create(title, project = '', owner = 'local') {

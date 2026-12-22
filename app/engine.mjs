@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
-import { chat, parseJson, PROVIDERS, isLocal } from './providers.mjs';
+import { chat, parseJson, PROVIDERS, isLocal, senses, tryMedia } from './providers.mjs';
 import * as procs from './procs.mjs';
 import * as web from './web.mjs';
 
@@ -61,6 +61,10 @@ export function syntaxError(file, src) {
 
 export const namedFiles = t => [...new Set(t.match(/[\w./\\-]*\w\.[a-z][a-z0-9]{0,5}\b/gi) || [])].map(f => f.replace(/\\/g, '/').replace(/^\.\//, '')).filter(f => !/^www\.|\/\/|\.(com|nl|org|net)$/i.test(f));
 const numbered = s => s.replace(/\n$/, '').split('\n').map((l, i) => `${i + 1}| ${l}`).join('\n');
+const BINARY = /\.(png|jpe?g|gif|webp|bmp|avif|heic|heif|tiff?|ico|mp3|wav|m4a|aac|ogg|oga|opus|flac|wma|mp4|mkv|mov|avi|webm|pdf|docx?|xlsx?|pptx?|zip|7z|rar|gz|tar|exe|dll|woff2?|ttf|otf|db|sqlite)$/i;
+const size = n => n < 1e6 ? Math.max(1, Math.round(n / 1000)) + ' kB' : (n / 1e6).toFixed(1) + ' MB';
+// Slaat een vervolgvraag op een bijlage van eerder? Alleen dan gaat die nog een keer mee.
+const ABOUTFILE = /\b(foto|afbeelding|plaatje|beeld|screenshot|bestand|bijlage|opname|geluid|audio|document|hierop|hierin|daarop|daarin|erop|erin|links|rechts|dit|deze|photo|image|picture|file|attachment|recording|this)('?s|en|s)?\b/i;
 const unnumber = s => { const l = s.split('\n').filter(x => x.trim()); return l.length && l.every(x => /^\s*\d+\| ?/.test(x)) ? s.replace(/^\s*\d+\| ?/gm, '') : s; };
 const unescape = s => !s.includes('\n') && /\\n/.test(s) ? s.replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\"/g, '"') : s;
 
@@ -222,13 +226,18 @@ const WEBACTS = new Set(['web_search', 'open_url', 'calc']);
 const labelOf = act => `${act.action} ${String(act.args?.path || act.args?.text || act.args?.url || act.args?.query || act.args?.expression || '').trim().replace(/^\.\//, '')}`;
 
 export class Run {
-  constructor({ provider = 'ollama', model, folder, request, maxAttempts = 6, autoRun = false, history = [], maxCalls = 150, chatId = '', instructions = null, mode = 'code', noCommands = false }, emit) {
+  constructor({ provider = 'ollama', model, folder, request, maxAttempts = 6, autoRun = false, history = [], maxCalls = 150, chatId = '', instructions = null, mode = 'code', noCommands = false, files = [], mediaFile = () => '' }, emit) {
     Object.assign(this, { model, root: fs.realpathSync(folder), request, maxAttempts, autoRun, history, emit });
     Object.assign(this, { instructions, provider, maxCalls, chatId, noCommands, calls: 0, cloud: !isLocal(provider), mode: mode === 'chat' ? 'chat' : 'code' });
     // "Ja doe maar" slaat op de vorige opdracht die nog niet is uitgevoerd.
     const prev = history.at(-1);
     if (this.mode === 'code' && isYes(request) && prev?.chat) { const w = [...history].reverse().find(h => isWork(h.request)); if (w && w.chat) this.request = w.request; }
     this.work = this.mode === 'code' && (isWork(this.request) || (goOn(request) && !!prev && isWork(prev.request)));
+    // Bijlagen bij deze vraag, of die van een eerdere beurt als de vraag daarop slaat.
+    let own = files;
+    if (!own.length) { const h = history.slice(-4).reverse().find(h => h.files?.length); if (h && (ABOUTFILE.test(request) || h.files.some(f => request.includes(f.name)))) own = h.files; }
+    this.files = own.filter(f => { try { return fs.existsSync(safePath(this.root, f.path)); } catch { return false; } }); this.mediaFile = mediaFile; this.media = [];
+    if (this.mode === 'code' && this.files.length && /\b(zet|omzetten|converteer|converteren|comprimeer|verklein|vergroot|knip|draai|roteer|snijd|splits|convert|resize|compress|crop|rotate|trim|split)\b/i.test(this.request)) this.work = true;
     this.tasks = []; this.facts = []; this.memory = new Map(); this.original = new Map(); this.approvals = new Map(); this.ac = new AbortController(); this.n = 0; this.fixes = 0;
   }
   stop() { this.ac.abort(); for (const f of this.approvals.values()) f(false); }
@@ -249,6 +258,31 @@ export class Run {
     return messages.map((m, n) => n === 0 && m.role === 'system' ? { ...m, content: m.content + extra } : m);
   }
 
+  // Bijlagen: kan het model het soort aan, dan gaat het bestand zelf mee. Anders blijft het een verwijzing naar de werkmap.
+  async prepare() {
+    if (this.prepared || !this.files.length) return; this.media = [];
+    const usable = this.files.filter(f => ['image', 'audio'].includes(f.kind)).map(f => ({ kind: f.kind, mime: f.mime, name: f.name, path: f.path, file: this.mediaFile(f) }));
+    const can = usable.length ? await senses(this.provider, this.model) : {}, max = this.cloud ? 8 : 3;
+    for (const f of usable) {
+      if (!f.file) { this.note('warn', `${f.name} is niet om te zetten naar iets wat een model kan bekijken of beluisteren. Het model krijgt een verwijzing naar het bestand.`); continue; }
+      if (can[f.kind] == null) { this.emit({ t: 'phase', text: 'Kijken of dit model bijlagen aankan' }); try { can[f.kind] = await tryMedia(this.provider, this.model, f, AbortSignal.any([this.ac.signal, AbortSignal.timeout(300000)])); } catch (e) { if (this.ac.signal.aborted) throw new Stopped(); throw e; } }
+      if (can[f.kind] && this.media.length < max) this.media.push(f);
+      else if (can[f.kind]) this.note('warn', `Er gaan hoogstens ${max} bijlagen tegelijk direct naar het model. ${f.name} gaat mee als verwijzing.`);
+      else this.note('warn', `Dit model kan geen ${f.kind === 'image' ? 'afbeeldingen bekijken' : 'geluid beluisteren'}. Het krijgt een verwijzing naar ${f.path}.`);
+    }
+    this.prepared = true;
+    if (this.media.length) this.note('ok', 'Direct naar het model: ' + this.media.map(f => f.name).join(', '));
+  }
+  sees(p) { return this.media.some(f => f.path === p); }
+  // Wat het model over de bijlagen moet weten. Berichten met deze kop krijgen in llmOnce ook de plaatjes en het geluid mee.
+  fileText() {
+    if (!this.files.length) return '';
+    const verb = this.mode === 'chat' ? 'You have no tool for this kind of file here. Say honestly that you cannot look inside it, and that in Code mode the app can process it with a command or script' : this.noCommands ? 'You cannot look inside it. You can refer to it by its path, for example in a web page' : 'You cannot look inside it yourself, so never guess its content. To do something with it, use this path in a command or script (run task), for example with ffmpeg, magick or Python';
+    return '\n\nATTACHED FILES from the user, the request is about these:\n' + this.files.map(f => `- "${f.path}" (${{ image: 'image', audio: 'audio', text: 'text file' }[f.kind] || 'binary file'}, ${size(f.size)}): ` + (this.sees(f.path) ? `this ${f.kind} is included in this message as "${f.name}", you can ${f.kind === 'image' ? 'see' : 'hear'} it directly. Answer from what you really ${f.kind === 'image' ? 'see' : 'hear'}.` : f.kind === 'text' ? 'read this file to know what is in it.' : verb + '.')).join('\n');
+  }
+  // Een eerdere vraag, met de namen van de bijlagen erbij.
+  asked(h, n) { return clip(h.request, n) + (h.files?.length ? ` [attached: ${h.files.map(f => f.path).join(', ')}]` : ''); }
+
   // Een modelaanroep, elk teken gaat live naar de UI.
   // Past een verzoek niet in de limiet van de aanbieder, dan het langste stuk inkorten en opnieuw.
   async llm(role, messages, schema, opts = {}) {
@@ -267,8 +301,9 @@ export class Run {
   async llmOnce(role, messages, schema, { temp = 0.1, max = 1800 } = {}) {
     if (this.ac.signal.aborted) throw new Stopped();
     messages = this.withInstructions(messages);
+    if (this.media.length) { const i = messages.findIndex(m => m.role === 'user' && m.content.includes('ATTACHED FILES from the user')); if (i >= 0) messages = messages.map((m, j) => j === i ? { ...m, media: this.media } : m); }
     const id = 'g' + (++this.n);
-    this.emit({ t: 'gen', id, role, task: this.cur?.id, attempt: this.cur?.attempt, prompt: messages.map(m => `[${m.role}]\n${m.content}`).join('\n\n') });
+    this.emit({ t: 'gen', id, role, task: this.cur?.id, attempt: this.cur?.attempt, prompt: messages.map(m => `[${m.role}]\n${m.media ? m.media.map(f => `<${f.name}>`).join(' ') + '\n' : ''}${m.content}`).join('\n\n') });
     if (this.cloud && ++this.calls > this.maxCalls) throw new Error(`Grens van ${this.maxCalls} API aanroepen voor deze opdracht bereikt, om kosten te beperken. Opnieuw proberen geeft weer ${this.maxCalls}.`);
     const kill = new AbortController();
     let out = '', stat = {}, pend = '', mind = '', looked = 0;
@@ -290,15 +325,16 @@ export class Run {
   }
 
   context() {
-    const h = this.history.slice(-2).map(h => `Earlier request: ${clip(h.request, 300)}\nOutcome: ${clip(h.outcome, 400)}`).join('\n');
+    const h = this.history.slice(-2).map(h => `Earlier request: ${this.asked(h, 300)}\nOutcome: ${clip(h.outcome, 400)}`).join('\n');
     const bg = procs.running(this.root).map(p => `${p.cmd}${p.url ? ' at ' + p.url : ''}`).join('; ');
     const s = this.spec, plan = s ? `\n\nPROJECT DESIGN (the whole result must have all of this): ${s.summary}\nFiles: ${s.files.map(f => f.path + ' (' + f.purpose + ')').join('; ')}\nMust have: ${s.must.map((m, i) => `${i + 1}. ${m}`).join(' ')}` : '';
     const ref = this.reference ? `\n\nREFERENCE FACTS FROM THE WEB (use these for the content, do not invent other facts or numbers):\n${clip(this.reference, 2500)}` : '';
-    return (h ? h + '\n\n' : '') + (bg ? `Running in background: ${bg}\n` : '') + `Files in project: ${listFiles(this.root).join(', ') || '(empty)'}\n\nUSER REQUEST (literal): """${clip(this.request, 4000)}"""` + clip(plan, 2500) + ref;
+    return (h ? h + '\n\n' : '') + (bg ? `Running in background: ${bg}\n` : '') + `Files in project: ${listFiles(this.root).join(', ') || '(empty)'}\n\nUSER REQUEST (literal): """${clip(this.request, 4000)}"""` + this.fileText() + clip(plan, 2500) + ref;
   }
 
   async start() {
     try {
+      await this.prepare();
       if (this.mode === 'chat') return await this.talk();
       if (this.isBuild() && await this.design()) return await this.execute();
       const chat = await this.makePlan();
@@ -308,7 +344,7 @@ export class Run {
   }
   async resume() {
     this.ac = new AbortController(); this.calls = 0;
-    if (this.mode === 'chat') { try { await this.talk(); } catch (e) { this.fail(e); } return; }
+    if (this.mode === 'chat') { try { await this.prepare(); await this.talk(); } catch (e) { this.fail(e); } return; }
     for (const t of this.tasks) if (t.status === 'failed' || t.status === 'busy') { t.status = 'wait'; t.attempt = 0; t.why = ''; t.lessons = []; this.show(t); }
     try { this.tasks.length ? await this.execute() : await this.start(); } catch (e) { this.fail(e); }
   }
@@ -324,6 +360,7 @@ export class Run {
   }
   checkPlan(p) {
     if (!p) return 'Invalid JSON.';
+    if (p.kind === 'chat' && this.files.length && !this.work) return this.files.every(f => this.sees(f.path)) ? null : `The user attached files you did not read: ${this.files.filter(f => !this.sees(f.path)).map(f => f.path).join(', ')}. So kind is work: inspect a text file, or use a command or script for another kind of file.`;
     if (p.kind === 'chat') return this.work || namedFiles(this.request).length || (/\b(bestand(en)?|files?|map|folder|project|script)\b/i.test(this.request) && listFiles(this.root, 1).length) ? 'This is about files in the project, so kind is work. Use inspect tasks for a question.' : null;
     // Op een service draaien geen commando's: zulke taken vallen weg.
     if (this.noCommands && p.tasks.some(t => ['run', 'serve', 'stop'].includes(t.type))) { p.tasks = p.tasks.filter(t => !['run', 'serve', 'stop'].includes(t.type)); if (!p.tasks.length) return 'Commands cannot run here. Use only create, edit or inspect tasks.'; }
@@ -350,6 +387,7 @@ export class Run {
         if (t.type === 'create' && !/^[\w./ -]*[\w-]\.\w{1,8}$/.test(t.target) && !this.request.includes(t.target)) return `"${t.target}" is not a usable file name. Give one file name with an extension, such as story.txt.`;
         if (t.type === 'create' && !fs.existsSync(f) && /^(one )?(new|existing)?\s*file$/i.test(t.target)) return 'Give a real file name.';
         if (fs.existsSync(f) && fs.statSync(f).isDirectory()) return `${t.target} is a folder; target must be one file.`;
+        if (BINARY.test(t.target)) return `${t.target} is not a text file, so it cannot be written or edited as text. ` + (this.noCommands ? 'Commands cannot run here, so leave it as it is.' : 'Make or change it with a run task: a command such as ffmpeg or magick, or first create a small Python script and then run it.');
         // "Een nieuw bestand" overschrijft nooit een bestaand bestand dat de gebruiker niet noemde.
         if (fs.existsSync(f) && (t.type === 'create' || t.type === 'edit') && !made.has(t.target) && /\b(nieuwe?|new)\b[^.]{0,30}\b(bestand(je)?|tekstbestand|file)\b/i.test(this.request) && !named.length && !this.request.includes(path.posix.basename(t.target))) {
           const e = path.extname(t.target), stem = t.target.slice(0, t.target.length - e.length); let k = 2;
@@ -386,7 +424,7 @@ export class Run {
   }
   async makePlan(more = false) {
     const messages = [{ role: 'system', content: `You split a user request into the smallest possible subtasks for a weak worker.
-kind "chat": greeting or general question without files; tasks is then empty. Otherwise kind "work".
+kind "chat": greeting or general question without files, or a question about an attached image or audio that you can see or hear directly; tasks is then empty. Otherwise kind "work".
 Task types: create (target = one new file), edit (target = one existing file), run (target = the exact command, which ends by itself), serve (target = the exact command of a server or program that keeps running; it is started in the background), stop (target = the running background command to stop, or "all"), inspect (target = file to read, "." to search, or a web page url such as https://example.com/page to read a live website; the inspector can also search the web).
 Rules: one file per task. To fix or change something, the plan must contain edit tasks for the files that need the change. If you do not know these files yet, plan a few inspect tasks first: the app plans again after them. Never plan two inspect tasks that read the same thing. Keep file names and literal text exactly as the user wrote them, never translate. Only what the user asked: no extra tests, docs or tasks. A question about files needs only inspect tasks. ${this.noCommands ? 'Commands cannot run here: never use run, serve or stop tasks.' : 'If the user asks to run or execute something, add a run task.'} Maximum 8 tasks.
 Examples:
@@ -584,7 +622,7 @@ Use relative paths. Copy names and literal text exactly, never translate them. N
           // Code mag in een iets andere vorm: foo(url), .expect() of een url met ... ertussen telt als gelezen als elk woord gelezen is.
           const seen = v => { v = v.toLowerCase().replace(/[/\\]+$/, ''); const w = v.split(/[^\p{L}\p{N}_]+/u).filter(x => x.length > 1 || /\d/.test(x)); return known.includes(v) || !w.length || (w.length <= 8 && w.every(x => known.includes(x))); };
           const madeUp = [...act.args.text.matchAll(/(?<![\p{L}])['"`]([^'"`\n]{2,60})['"`](?![\p{L}])/gu)].map(m => m[1]).filter(v => !seen(v));
-          if (madeUp.length) result = `REJECTED: "${madeUp[0]}" does not occur in anything you read. If the answer is not in the files, report that it is not there.`;
+          if (madeUp.length && !this.media.length) result = `REJECTED: "${madeUp[0]}" does not occur in anything you read. If the answer is not in the files, report that it is not there.`;
           else if (!act.args.text.trim()) result = 'REJECTED: text is empty.';
           else if (unread.length && !nudged) { nudged = true; result = `REJECTED: ${unread.slice(0, 3).join(', ')} is mentioned in what you read, and exists. Read it first if the answer may be there, otherwise report again.`; }
           else { t.evidence.push('Bevinding: ' + act.args.text); this.note('ok', act.args.text); return null; }
@@ -635,7 +673,7 @@ Use relative paths. Copy names and literal text exactly, never translate them. N
     if (!fs.existsSync(f)) { const rel = path.relative(this.root, f); t.evidence.push(`Bestand ${rel} bestaat niet.`); return `FACT: ${rel} does not exist. Existing files: ${listFiles(this.root, 40).join(', ')}`; }
     if (fs.statSync(f).isDirectory()) { t.evidence.push('Map bekeken.'); return 'Folder content: ' + listFiles(f, 60).join(', '); }
     const s = fs.readFileSync(f, 'utf8'), rel = path.relative(this.root, f).replace(/\\/g, '/');
-    if (s.includes('\0')) throw new Error('binary file');
+    if (s.includes('\0')) { t.evidence.push(`Bekeken: ${rel} is geen tekstbestand (${size(fs.statSync(f).size)})`); return `OK, ${rel} is not a text file (${size(fs.statSync(f).size)}).` + (this.sees(rel) ? ' It is included in the first message: look at it or listen to it there, and report that.' : ' Its content cannot be read as text. Report only that it exists; never guess what is in it.'); }
     t.evidence.push(`Gelezen: ${rel}`);
     if (!s.trim()) return `OK, ${rel} is an empty file: it has no content at all. Look elsewhere.`;
     return `OK, content of ${rel}:\n${clip(numbered(s.replace(/\r/g, '')), 6000)}`;
@@ -735,7 +773,7 @@ Use relative paths. Copy names and literal text exactly, never translate them. N
     if (t.doubts < 2) {
       this.emit({ t: 'phase', text: `${t.title}, controle` });
       const v = await this.llm('Controleur', [{ role: 'system', content: 'You review one finished subtask. Judge ONLY this subtask; other subtasks are done separately. ok=true if it does what is asked, even if it could be nicer. ok=false only for a concrete, certain mistake: wrong value, wrong name, missing return, wrong logic, missing part, deleted unrelated content. asked_behaviour: trace step by step what the new file does for the requested case. other_behaviour: trace what it does for normal cases that must keep working, or what unrelated content was lost. Then judge.' },
-        { role: 'user', content: `USER REQUEST: """${clip(this.request, 2000)}"""\nSUBTASK: ${t.title}. ${clip(t.instruction, 1500)}\n\nCHANGE in ${t.target} (- removed, + added):\n${clip(diffLines(old, now), 4000)}` + (t.section ? '' : `\n\nFILE NOW:\n${clip(now, 5000)}`) }],
+        { role: 'user', content: `USER REQUEST: """${clip(this.request, 2000)}"""${this.fileText()}\nSUBTASK: ${t.title}. ${clip(t.instruction, 1500)}\n\nCHANGE in ${t.target} (- removed, + added):\n${clip(diffLines(old, now), 4000)}` + (t.section ? '' : `\n\nFILE NOW:\n${clip(now, 5000)}`) }],
         obj({ asked_behaviour: { type: 'string', minLength: 30, maxLength: 250 }, other_behaviour: { type: 'string', minLength: 30, maxLength: 250 }, ok: { type: 'boolean' }, problem: str(250) }), { temp: 0 });
       if (v && !v.ok) { t.doubts++; return 'Controleur: ' + (v.problem || v.asked_behaviour); }
       this.note('ok', 'Controle goed. ' + (v?.asked_behaviour || ''));
@@ -831,7 +869,7 @@ Use relative paths. Copy names and literal text exactly, never translate them. N
   // ---------- Bouwmodus: eerst ontwerpen, dan in delen bouwen, dan nakijken ----------
   isBuild() {
     return this.work && BOUWSEL.test(this.request) && /\b(maak|maken|bouw|bouwen|schrijf|ontwerp|genereer|create|make|build|design|generate)\b/i.test(this.request)
-      && !/\b(wijzig|verander|pas .{0,20}aan|repareer|fix|verbeter|edit|change|update|improve)\b/i.test(this.request) && !listFiles(this.root, 5).length;
+      && !/\b(wijzig|verander|pas .{0,20}aan|repareer|fix|verbeter|edit|change|update|improve)\b/i.test(this.request) && !listFiles(this.root, 40).some(f => !this.files.some(x => x.path === f));
   }
   checkDesign(d) {
     if (!d) return 'Invalid JSON.';
@@ -859,7 +897,7 @@ Use relative paths. Copy names and literal text exactly, never translate them. N
 Choose the files. A website: index.html, style.css and script.js (plain static files, no frameworks, no build step) unless the user asks otherwise. A program or game: the files it needs.
 For a website give 5 to 8 sections, each with a short id and a concrete description of its real content (facts, texts, lists, cards, tables, a form, a quiz...). Write the content in the language of the user.
 must_have: 5 to 10 concrete, checkable features of the finished result, for example "a navigation bar linking to every section", "a gallery of 6 cards, each with a name, emoji and description", "a light/dark toggle button that works", "a layout that works on phones".
-Images: never invent image urls. Use emoji, inline SVG or CSS shapes instead, unless the user gives image urls.
+Images: never invent image urls. Use emoji, inline SVG or CSS shapes instead, unless the user gives image urls or attached image files: use those by their relative path.
 research: up to 2 short web search queries for real facts the content needs (empty array if none needed).` }, { role: 'user', content: this.context() }];
     const schema = obj({ summary: str(300), files: { type: 'array', minItems: 1, maxItems: 4, items: obj({ path: str(60), purpose: str(300) }) },
       sections: { type: 'array', minItems: 0, maxItems: 8, items: obj({ id: str(30), title: str(80), content: str(400) }) },
@@ -978,7 +1016,8 @@ research: up to 2 short web search queries for real facts the content needs (emp
   // ---------- Chatmodus: een assistent die opzoekt in plaats van gokt ----------
   async talk() {
     const today = new Date().toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    const budget = this.cloud ? 5000 : 2200, lookup = needsLookup(this.request), pages = new Map();
+    const budget = this.cloud ? 5000 : 2200, lookup = needsLookup(this.request) && !this.media.length, pages = new Map();
+    const inMedia = this.media.length > 0, readable = this.files.filter(f => f.kind === 'text'), own = new Set(readable.map(f => f.path)); let given = this.fileText();
     const sys = `You are a helpful assistant in the app "Stap voor stap". Today is ${today}. You have tools, and you use them instead of guessing: your memory of facts is unreliable and may be outdated.
 Reply with ONE JSON object: {"thought": short reason, "action": name, "args": {...}}. After each action you get the real RESULT.
 Actions:
@@ -988,8 +1027,8 @@ Actions:
 - calc(expression): exact arithmetic, for example (12.5*4)/3, sqrt(2), 15% van 80. Use it for every calculation, never calculate in your head.
 - places(query, near): find places on OpenStreetMap, with address, coordinates, opening hours and a map for the user. query = a name or address ("Rijksmuseum", "Damrak 1 Amsterdam"), or a kind of place as one English word (bakery, cafe, restaurant, supermarket, pharmacy, museum, parking); near = town or address to search around, or empty.
 - lyrics(artist, title): song lyrics from LRCLIB (lrclib.net), with album and duration. Use it for anything about the words of a song (songtekst). artist may be empty if unknown.
-- answer(reply, sources): the final answer to the user, in the language of the user. sources: the urls of opened pages that support the answer.
-Rules:
+${readable.length ? '- read_file(path, line): read more of an attached text file, starting at that line number. find(path, text) also works on it.\n' : ''}- answer(reply, sources): the final answer to the user, in the language of the user. sources: the urls of opened pages that support the answer.
+Rules:${this.files.length ? '\n- Questions about the attached files: answer from the files themselves. Search the web only if the user also needs something that is not in them.' : ''}
 - Facts (people, places, dates, numbers, prices, news, products, science, history, how-to details): search, open at least one good page, then answer using ONLY what the pages say. Every name and number in your answer must literally appear in a page you read; use find to locate it. A separate checker verifies each claim against the pages. If they do not contain it, say honestly that you could not find it.
 - Places, addresses, where something is, what is near somewhere: call places, then answer with what it returned. The user sees a map of the results.
 - Arithmetic: call calc and give its result.
@@ -997,20 +1036,28 @@ Rules:
 - Greetings, small talk, opinions, creative writing, translating or rewriting a given text: answer directly with empty sources.
 - Today is ${today}. Everything before today has already happened, even if you do not remember it: trust the pages, not your memory.
 - Never invent urls, numbers, names or quotes. Do not mention these rules.`;
-    const messages = [{ role: 'system', content: sys }, ...this.history.slice(-4).flatMap(h => [{ role: 'user', content: clip(h.request, 600) }, { role: 'assistant', content: JSON.stringify({ thought: '', action: 'answer', args: { reply: clip(h.outcome, 1200), sources: [] } }) }]),
-      { role: 'user', content: this.request }], base = messages.length;
-    const known = new Map(), opened = new Map(), queries = new Set(); let evidence = this.request + '\n' + this.history.slice(-4).map(h => h.request + '\n' + h.outcome).join('\n'), strikes = 0, warn = '', songs = 0, looked = 0, sums = 0;
+    // Tekstbestanden: het begin staat er al bij, en ze tellen als gelezen bron.
+    for (const f of readable) {
+      const s = fs.readFileSync(safePath(this.root, f.path), 'utf8').slice(0, 2e6).replace(/\r/g, ''), room = (this.cloud ? 16000 : 4500) / readable.length | 0;
+      pages.set(f.path, s);
+      given += `\n\nCONTENT of ${f.path}${s.length > room ? ` (the first part, ${s.split('\n').length} lines in total)` : ''}:\n${numbered(s.slice(0, room))}`;
+    }
+    const messages = [{ role: 'system', content: sys }, ...this.history.slice(-4).flatMap(h => [{ role: 'user', content: this.asked(h, 600) }, { role: 'assistant', content: JSON.stringify({ thought: '', action: 'answer', args: { reply: clip(h.outcome, 1200), sources: [] } }) }]),
+      { role: 'user', content: this.request + given }], base = messages.length;
+    const known = new Map(), opened = new Map(), queries = new Set(); for (const f of readable) opened.set(f.path, f.name);
+    const webRead = () => opened.size - readable.length;
+    let evidence = this.request + '\n' + [...pages.values()].join('\n') + '\n' + this.history.slice(-4).map(h => h.request + '\n' + h.outcome).join('\n'), strikes = 0, warn = '', songs = 0, looked = 0, sums = 0;
     for (const u of this.request.match(/https?:\/\/[^\s<>"')\]]+/g) || []) known.set(u.replace(/[.,;:!?]+$/, ''), 'link van jou');
     for (let step = 0; step < 12; step++) {
-      let opts = ['search', 'open', 'find', 'calc', 'places', 'lyrics', 'answer'];
+      let opts = ['search', 'open', 'find', ...(readable.length ? ['read_file'] : []), 'calc', 'places', 'lyrics', 'answer'];
       if (looked >= 4) opts = opts.filter(o => o !== 'places');
       if (songs >= 3) opts = opts.filter(o => o !== 'lyrics');
       if (!opened.size) opts = opts.filter(o => o !== 'find');
-      if (!known.size || opened.size >= 4) opts = opts.filter(o => o !== 'open');
+      if (!known.size || webRead() >= 4) opts = opts.filter(o => o !== 'open');
       if (queries.size >= 4) opts = opts.filter(o => o !== 'search');
       if (step >= 9) opts = ['answer'];
       const urls = [...known.keys()].filter(u => !opened.has(u)).slice(-30), src = [...opened.keys()];
-      const args = { search: obj({ query: str(150) }), open: obj({ url: this.cloud ? str(500) : { type: 'string', enum: urls.length ? urls : ['-'] } }), calc: obj({ expression: str(200) }), places: obj({ query: str(150), near: str(150) }), lyrics: obj({ artist: str(120), title: str(160) }), find: obj({ url: this.cloud || !src.length ? str(500) : { type: 'string', enum: src }, text: str(80) }),
+      const args = { read_file: obj({ path: { type: 'string', enum: [...own] }, line: { type: 'integer' } }), search: obj({ query: str(150) }), open: obj({ url: this.cloud ? str(500) : { type: 'string', enum: urls.length ? urls : ['-'] } }), calc: obj({ expression: str(200) }), places: obj({ query: str(150), near: str(150) }), lyrics: obj({ artist: str(120), title: str(160) }), find: obj({ url: this.cloud || !src.length ? str(500) : { type: 'string', enum: src }, text: str(80) }),
         answer: obj({ reply: str(), sources: this.cloud ? { type: 'array', maxItems: 6, items: str(500) } : src.length ? { type: 'array', maxItems: 6, items: { type: 'string', enum: src } } : { type: 'array', maxItems: 0, items: { type: 'string' } } }) };
       const schema = { anyOf: opts.map(a => obj({ thought: str(220), action: { type: 'string', enum: [a] }, args: args[a] })) };
       const act = await this.llm('Assistent', messages, schema, { temp: 0.2 + Math.min(strikes, 3) * 0.1, max: this.cloud ? 4096 : 2500 });
@@ -1028,7 +1075,7 @@ Rules:
             result = `OK, ${s.results.length} results (${s.engine}):\n` + s.results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}\n   ${r.snippet}`).join('\n');
             t.status = 'ok'; this.note('tool', `Gezocht via ${s.engine}: ${q}\n${s.results.map(r => `${r.title}\n  ${r.url}`).join('\n')}`, { action: 'search' });
             // Nog niets gelezen: de app opent zelf het best passende resultaat. Kleine modellen kiezen hier vaak mis.
-            if (!opened.size) {
+            if (!webRead()) {
               const want = web.words(this.request + ' ' + q), fit = r => { const t = (r.title + ' ' + r.url).toLowerCase(), extra = web.words(r.title.replace(/\(wikipedia\)/i, '')).filter(w => !want.includes(w)).length;
                 return want.filter(w => t.includes(w)).length - extra * 0.4 + (want.filter(w => /^\d{4}$/.test(w)).every(y => t.includes(y)) ? 0.5 : -2); };
               const best = s.results.map((r, i) => ({ r, s: fit(r) - i * 0.05 })).sort((a, b) => b.s - a.s)[0];
@@ -1056,6 +1103,11 @@ Rules:
           this.note('tool', `Gelezen: ${p.title || u}\n${u}\n${clip(part, 2500)}`, { action: 'open' });
         } catch (e) { if (this.ac.signal.aborted) throw new Stopped(); known.delete(u); result = 'FAILED: ' + e.message + ' Try another result.'; t.status = 'failed'; t.why = e.message; this.note('bad', `Lezen mislukt: ${e.message}`); }
         this.show(t); this.cur = null;
+      } else if (act.action === 'read_file') {
+        const ls = numbered(pages.get(act.args.path) || '').split('\n'), from = Math.max(1, act.args.line); let to = from - 1, part = '';
+        while (to < ls.length && part.length < budget) part += ls[to++] + '\n';
+        result = from > ls.length ? `REJECTED: this file has only ${ls.length} lines.` : `OK, lines ${from} to ${to} of ${ls.length} in ${act.args.path}:\n${clip(part, budget * 2)}`;
+        this.note('tool', from > ls.length ? result : `Gelezen: ${act.args.path}, regel ${from} tot ${to}`, { action: 'open' });
       } else if (act.action === 'find') {
         const text = pages.get(act.args.url); let hits = text ? web.findIn(text, act.args.text) : [];
         if (text && !hits.length) for (const [u, t] of pages) if (u !== act.args.url) { const h = web.findIn(t, act.args.text, 4); if (h.length) { hits = h.map(x => `(in ${u})\n${x}`); break; } }
@@ -1110,19 +1162,20 @@ Rules:
         catch (e) { result = 'FAILED: ' + e.message; }
       } else {
         const reply = act.args.reply.trim(), sources = [...new Set(act.args.sources || [])].filter(u => opened.has(u));
-        const madeUp = unsupported(reply, evidence);
+        const madeUp = inMedia ? [] : unsupported(reply, evidence);
         let bad = '';
         if (!reply) bad = 'the reply is empty.';
-        else if (lookup && !queries.size && !songs && !looked && !sums && strikes < 2) bad = 'this is a factual question. Search first, then open a page.';
-        else if (lookup && queries.size && !opened.size && known.size && strikes < 2) bad = 'open at least one of the results first and use what it says.';
-        else if (lookup && opened.size && !sources.length && strikes < 2) bad = 'give the urls of the opened pages you used as sources.';
+        else if (lookup && !queries.size && !songs && !looked && !sums && !this.files.length && strikes < 2) bad = 'this is a factual question. Search first, then open a page.';
+        else if (lookup && queries.size && !webRead() && !readable.length && known.size && strikes < 2) bad = 'open at least one of the results first and use what it says.';
+        else if (lookup && webRead() && !sources.length && strikes < 2) bad = 'give the urls of the opened pages you used as sources.';
         else if (madeUp.length && strikes < 2) bad = `these numbers are not in any result or page you read: ${madeUp.slice(0, 6).join(', ')}. Use only numbers from the sources, or look them up.`;
         // Elke bewering moet terug te vinden zijn: een controleur citeert de bron, de app checkt het citaat.
         let wrong = [];
         if (!bad && lookup && opened.size) { wrong = await this.checkClaims(reply, pages); if (wrong.length && strikes < 3) bad = `these claims are not supported by the pages you read: ${wrong.map(w => '"' + w + '"').join('; ')}. Use find to look them up in the page and correct them, or leave them out.`; }
         if (bad) { strikes++; result = 'REJECTED: ' + bad; }
         else {
-          if (wrong.length) {
+          if (wrong.length && !webRead()) warn = `Niet letterlijk teruggevonden in je bestand: ${wrong.join('; ')}.`;
+          else if (wrong.length) {
             warn = `Kon niet in de bronnen terugvinden: ${wrong.join('; ')}.`; this.note('warn', warn);
             this.outcome = 'Ik kon hier geen antwoord op vinden dat ik met de gelezen bronnen kan onderbouwen.' + (opened.size ? '\n\nGelezen:\n' + [...opened].map(([u, ti]) => `- ${ti}: ${u}`).join('\n') : '') + '\n\nHet model dacht dit, maar dat staat niet in de bronnen, dus wees voorzichtig:\n> ' + reply.replace(/\n/g, ' ');
             return this.emit({ t: 'end', ok: true, text: this.outcome, doubts: ['Niet onderbouwd door de bronnen'] });
@@ -1176,7 +1229,7 @@ Rules:
       return this.emit({ t: 'end', ok: true, text: this.outcome, facts: this.facts.filter(f => !f.startsWith('Bevinding')) });
     }
     const answer = await this.llm('Antwoord', chat
-      ? [{ role: 'system', content: 'You are the assistant inside the app "Stap voor stap". Answer the question itself, briefly, in the language of the user (Dutch question means Dutch answer). Only if the user asks what you can do: you can create and edit files in the project folder, read and search files, run commands after permission, and answer questions. Big requests are split into small subtasks that are checked and retried. You cannot browse the internet.' }, ...this.history.slice(-3).flatMap(h => [{ role: 'user', content: clip(h.request, 500) }, { role: 'assistant', content: clip(h.outcome, 800) }]), { role: 'user', content: this.request }]
+      ? [{ role: 'system', content: 'You are the assistant inside the app "Stap voor stap". Answer the question itself, briefly, in the language of the user (Dutch question means Dutch answer). Only if the user asks what you can do: you can create and edit files in the project folder, read and search files, run commands after permission, and answer questions. Big requests are split into small subtasks that are checked and retried. You cannot browse the internet.' }, ...this.history.slice(-3).flatMap(h => [{ role: 'user', content: this.asked(h, 500) }, { role: 'assistant', content: clip(h.outcome, 800) }]), { role: 'user', content: this.request + this.fileText() }]
       : [{ role: 'system', content: `Report the outcome to the user in ${dutch(this.request) ? 'Dutch (Nederlands)' : 'the language of their request'}, in at most 5 sentences. Speak to the user directly ("I made..."), never about "the user" or "the facts".` + ' Use ONLY the FACTS. Repeat values from the facts exactly. Do not add advice.' }, { role: 'user', content: `REQUEST: ${clip(this.request, 2000)}\n\nFACTS:\n${clip(facts, 6000)}` }], obj({ answer: str() }), { temp: 0.2, max: 800 });
     const said = (answer?.answer || '').replace(/\/no_\w+/g, '').trim();
     // Model herhaalt soms alleen de vraag: dan spreken de feiten.
