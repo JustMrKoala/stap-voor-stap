@@ -4,14 +4,20 @@ Een lokale AI app die ook met kleine modellen betrouwbaar werkt. Het model mag n
 
 ## Twee modi
 
-**Chat** is een assistent die opzoekt in plaats van gokt.
+**Chat** is een assistent die ook op internet kan zoeken. Onder in beeld kies je bij Opzoeken hoe dat gaat:
+
+- **Uit**: geen internet, het model antwoordt uit eigen kennis.
+- **Gewoon** (standaard): het model zoekt als dat helpt en mag eigen kennis gebruiken. Je krijgt altijd een antwoord, maar er is geen controle achteraf.
+- **Streng**: de app zoekt feiten altijd op en keurt een antwoord af als het niet in de bronnen staat.
+
+Verder:
 
 - Gereedschappen: zoeken op internet, een pagina lezen, zoeken binnen een pagina (zoals Ctrl+F), plekken opzoeken op [OpenStreetMap](https://www.openstreetmap.org) en een rekenmachine (ook met wortels, machten en procenten).
 - Bij plekken toont de chat een kaart met de gevonden adressen, openingstijden en websites. Een klik op een plek zet de speld daar.
 - De app opent zelf het best passende zoekresultaat, zodat ook een klein model meteen de juiste pagina heeft.
-- Elk antwoord op een feitenvraag wordt gecontroleerd. Een controleur moet elke bewering letterlijk uit de bron citeren, en de app zoekt dat citaat op. Getallen moeten in de bron staan, in de juiste volgorde en bij de juiste naam.
+- In de stand Streng wordt elk antwoord op een feitenvraag gecontroleerd. Een controleur moet elke bewering letterlijk uit de bron citeren, en de app zoekt dat citaat op. Getallen moeten in de bron staan, in de juiste volgorde en bij de juiste naam.
 - Songteksten haalt de chat op uit [LRCLIB](https://lrclib.net), met album en duur. Bij een bouwopdracht (bijvoorbeeld een karaokepagina) krijgt de ontwerper ook de getimede tekst.
-- Lukt dat niet, dan zegt de app eerlijk dat hij het niet kon onderbouwen, in plaats van een verzonnen antwoord te geven.
+- Lukt dat in de stand Streng niet, dan zegt de app eerlijk dat hij het niet kon onderbouwen, in plaats van een verzonnen antwoord te geven.
 - Bronnen staan onder het antwoord.
 
 **Code** maakt en wijzigt bestanden in een eigen map per chat.

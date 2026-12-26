@@ -271,7 +271,7 @@ const server = http.createServer(async (req, res) => {
       c.mode = b.mode === 'chat' ? 'chat' : 'code';
       if (c.folder && c.folder !== folder) c.history = [];
       if (auto && !proj) c.auto = path.basename(folder); else delete c.auto;
-      c.folder = folder; c.last = { provider, model: String(b.model), folder, request: text, maxAttempts: Math.max(0, b.maxAttempts | 0), autoRun: !!b.autoRun, mode: c.mode, files: given };
+      c.folder = folder; c.last = { provider, model: String(b.model), folder, request: text, maxAttempts: Math.max(0, b.maxAttempts | 0), autoRun: !!b.autoRun, lookup: ['uit', 'streng'].includes(b.lookup) ? b.lookup : 'gewoon', mode: c.mode, files: given };
       emitTo(c)({ t: 'request', text, model: c.last.model, ...(given.length ? { files: given } : {}) });
       begin(u, c, c.last);
       if (s.run.request !== text) emitTo(c)({ t: 'note', level: 'warn', text: 'Opgevat als: ' + s.run.request });

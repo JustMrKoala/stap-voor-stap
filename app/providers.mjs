@@ -283,6 +283,8 @@ async function* chatOne({ provider = 'ollama', model, messages, schema, temp, ma
     const d = l.slice(5).trim(); if (d === '[DONE]') break;
     let j; try { j = JSON.parse(d); } catch { continue; }
     if (j.error && /json_validate_failed|failed to validate json|tool choice is none|called a tool/i.test(JSON.stringify(j.error))) { yield { s: j.error.failed_generation || '' }; break; }
+    // Strata dwingt het formaat niet af maar keurt het achteraf, en gooit bij een foutje het hele antwoord weg. Vraag voortaan zonder die controle: de motor herstelt de JSON zelf.
+    if (j.error && schema && !q.noFormat && !pieces && /did not return valid json|failed the json schema|structured output/i.test(JSON.stringify(j.error))) { q.noFormat = true; yield* chatOne({ provider, model, messages, schema, temp, max, signal, note, quick }); return; }
     if (j.error) throw new Error(`${x.name}: ${hide(j.error.message || JSON.stringify(j.error), key)}`);
     let s = '', think = '';
     if (x.kind === 'anthropic') { s = j.delta?.text || ''; think = j.delta?.thinking || ''; tokens = j.usage?.output_tokens || tokens; }

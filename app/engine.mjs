@@ -226,9 +226,9 @@ const WEBACTS = new Set(['web_search', 'open_url', 'calc']);
 const labelOf = act => `${act.action} ${String(act.args?.path || act.args?.text || act.args?.url || act.args?.query || act.args?.expression || '').trim().replace(/^\.\//, '')}`;
 
 export class Run {
-  constructor({ provider = 'ollama', model, folder, request, maxAttempts = 6, autoRun = false, history = [], maxCalls = 150, chatId = '', instructions = null, mode = 'code', noCommands = false, files = [], mediaFile = () => '' }, emit) {
+  constructor({ provider = 'ollama', model, folder, request, maxAttempts = 6, autoRun = false, history = [], maxCalls = 150, chatId = '', instructions = null, mode = 'code', noCommands = false, files = [], mediaFile = () => '', lookup = 'gewoon' }, emit) {
     Object.assign(this, { model, root: fs.realpathSync(folder), request, maxAttempts, autoRun, history, emit });
-    Object.assign(this, { instructions, provider, maxCalls, chatId, noCommands, calls: 0, cloud: !isLocal(provider), mode: mode === 'chat' ? 'chat' : 'code' });
+    Object.assign(this, { instructions, provider, lookup, maxCalls, chatId, noCommands, calls: 0, cloud: !isLocal(provider), mode: mode === 'chat' ? 'chat' : 'code' });
     // "Ja doe maar" slaat op de vorige opdracht die nog niet is uitgevoerd.
     const prev = history.at(-1);
     if (this.mode === 'code' && isYes(request) && prev?.chat) { const w = [...history].reverse().find(h => isWork(h.request)); if (w && w.chat) this.request = w.request; }
@@ -1013,28 +1013,33 @@ research: up to 2 short web search queries for real facts the content needs (emp
     return out;
   }
 
-  // ---------- Chatmodus: een assistent die opzoekt in plaats van gokt ----------
+  // ---------- Chatmodus ----------
+  // Opzoeken heeft drie standen. uit: geen internet. gewoon: het model zoekt als dat helpt en het antwoord komt altijd door. streng: elke bewering moet letterlijk in een bron staan.
   async talk() {
     const today = new Date().toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    const budget = this.cloud ? 5000 : 2200, lookup = needsLookup(this.request) && !this.media.length, pages = new Map();
+    const budget = this.cloud ? 5000 : 2200, web_ = this.lookup !== 'uit', strict = this.lookup === 'streng', lookup = strict && needsLookup(this.request) && !this.media.length, pages = new Map();
     const inMedia = this.media.length > 0, readable = this.files.filter(f => f.kind === 'text'), own = new Set(readable.map(f => f.path)); let given = this.fileText();
-    const sys = `You are a helpful assistant in the app "Stap voor stap". Today is ${today}. You have tools, and you use them instead of guessing: your memory of facts is unreliable and may be outdated.
+    const sys = `You are a helpful assistant in the app "Stap voor stap". Today is ${today}. ${strict ? 'You have tools, and you use them instead of guessing: your memory of facts is unreliable and may be outdated.' : web_ ? 'You can answer from your own knowledge, and you have tools for what you do not know or what may have changed.' : 'You answer from your own knowledge. You have no internet access: the user turned looking things up off.'}
 Reply with ONE JSON object: {"thought": short reason, "action": name, "args": {...}}. After each action you get the real RESULT.
 Actions:
-- search(query): web search. Use short keyword queries (2 to 6 words), in the language that finds the best pages.
+${web_ ? `- search(query): web search. Use short keyword queries (2 to 6 words), in the language that finds the best pages.
 - open(url): read a web page. Only urls from search results or from the user. You get the most relevant parts.
 - find(url, text): search inside an opened page, like Ctrl+F, for a name, word or number. Use it to find the exact line with the fact you need (for example a results table row).
-- calc(expression): exact arithmetic, for example (12.5*4)/3, sqrt(2), 15% van 80. Use it for every calculation, never calculate in your head.
-- places(query, near): find places on OpenStreetMap, with address, coordinates, opening hours and a map for the user. query = a name or address ("Rijksmuseum", "Damrak 1 Amsterdam"), or a kind of place as one English word (bakery, cafe, restaurant, supermarket, pharmacy, museum, parking); near = town or address to search around, or empty.
+` : ''}- calc(expression): exact arithmetic, for example (12.5*4)/3, sqrt(2), 15% van 80. Use it for every calculation, never calculate in your head.
+${web_ ? `- places(query, near): find places on OpenStreetMap, with address, coordinates, opening hours and a map for the user. query = a name or address ("Rijksmuseum", "Damrak 1 Amsterdam"), or a kind of place as one English word (bakery, cafe, restaurant, supermarket, pharmacy, museum, parking); near = town or address to search around, or empty.
 - lyrics(artist, title): song lyrics from LRCLIB (lrclib.net), with album and duration. Use it for anything about the words of a song (songtekst). artist may be empty if unknown.
-${readable.length ? '- read_file(path, line): read more of an attached text file, starting at that line number. find(path, text) also works on it.\n' : ''}- answer(reply, sources): the final answer to the user, in the language of the user. sources: the urls of opened pages that support the answer.
-Rules:${this.files.length ? '\n- Questions about the attached files: answer from the files themselves. Search the web only if the user also needs something that is not in them.' : ''}
-- Facts (people, places, dates, numbers, prices, news, products, science, history, how-to details): search, open at least one good page, then answer using ONLY what the pages say. Every name and number in your answer must literally appear in a page you read; use find to locate it. A separate checker verifies each claim against the pages. If they do not contain it, say honestly that you could not find it.
-- Places, addresses, where something is, what is near somewhere: call places, then answer with what it returned. The user sees a map of the results.
-- Arithmetic: call calc and give its result.
+` : ''}${readable.length ? '- read_file(path, line): read more of an attached text file, starting at that line number. find(path, text) also works on it.\n' : ''}- answer(reply, sources): the final answer to the user, in the language of the user. sources: the urls of opened pages that you used, or empty.
+Rules:${this.files.length ? '\n- Questions about the attached files: answer from the files themselves. ' + (web_ ? 'Search the web only if the user also needs something that is not in them.' : '') : ''}
+${strict ? `- Facts (people, places, dates, numbers, prices, news, products, science, history, how-to details): search, open at least one good page, then answer using ONLY what the pages say. Every name and number in your answer must literally appear in a page you read; use find to locate it. A separate checker verifies each claim against the pages. If they do not contain it, say honestly that you could not find it.
+` : web_ ? `- Things you know well (general knowledge, explanations, how-to, well-known facts): answer directly, without searching.
+- News, prices, recent events, things after your training, specific details you are unsure of, or when the user asks you to look something up: search, read a page if the results are not enough, then answer. One search is usually enough.
+- Always give the user a useful answer. If the pages do not say it exactly, combine what they do say with what you know, and mention briefly what you are not sure of. Never refuse only because a page does not contain the exact words.
+` : `- Always give the user a useful answer from what you know. If something may be outdated or you are not sure, say so in a few words. If the question really needs live information (news, today's prices, the content of a link), say that looking things up is turned off.
+`}${web_ ? `- Places, addresses, where something is, what is near somewhere: call places, then answer with what it returned. The user sees a map of the results.
 - Song lyrics: call lyrics, then quote only what it returned, with its url as source. Never write lyrics from memory.
+` : ''}- Arithmetic: call calc and give its result.
 - Greetings, small talk, opinions, creative writing, translating or rewriting a given text: answer directly with empty sources.
-- Today is ${today}. Everything before today has already happened, even if you do not remember it: trust the pages, not your memory.
+- Today is ${today}. Everything before today has already happened, even if you do not remember it.${web_ ? ' If a page and your memory disagree about something recent, trust the page.' : ''}
 - Never invent urls, numbers, names or quotes. Do not mention these rules.`;
     // Tekstbestanden: het begin staat er al bij, en ze tellen als gelezen bron.
     for (const f of readable) {
@@ -1048,14 +1053,16 @@ Rules:${this.files.length ? '\n- Questions about the attached files: answer from
     const webRead = () => opened.size - readable.length;
     let evidence = this.request + '\n' + [...pages.values()].join('\n') + '\n' + this.history.slice(-4).map(h => h.request + '\n' + h.outcome).join('\n'), strikes = 0, warn = '', songs = 0, looked = 0, sums = 0;
     for (const u of this.request.match(/https?:\/\/[^\s<>"')\]]+/g) || []) known.set(u.replace(/[.,;:!?]+$/, ''), 'link van jou');
-    for (let step = 0; step < 12; step++) {
+    const steps = strict ? 12 : 8, maxPages = strict ? 4 : 3, maxQueries = strict ? 4 : 3;
+    for (let step = 0; step < steps; step++) {
       let opts = ['search', 'open', 'find', ...(readable.length ? ['read_file'] : []), 'calc', 'places', 'lyrics', 'answer'];
+      if (!web_) opts = opts.filter(o => !['search', 'open', 'places', 'lyrics'].includes(o));
       if (looked >= 4) opts = opts.filter(o => o !== 'places');
       if (songs >= 3) opts = opts.filter(o => o !== 'lyrics');
       if (!opened.size) opts = opts.filter(o => o !== 'find');
-      if (!known.size || webRead() >= 4) opts = opts.filter(o => o !== 'open');
-      if (queries.size >= 4) opts = opts.filter(o => o !== 'search');
-      if (step >= 9) opts = ['answer'];
+      if (!known.size || webRead() >= maxPages) opts = opts.filter(o => o !== 'open');
+      if (queries.size >= maxQueries) opts = opts.filter(o => o !== 'search');
+      if (step >= steps - 3) opts = ['answer'];
       const urls = [...known.keys()].filter(u => !opened.has(u)).slice(-30), src = [...opened.keys()];
       const args = { read_file: obj({ path: { type: 'string', enum: [...own] }, line: { type: 'integer' } }), search: obj({ query: str(150) }), open: obj({ url: this.cloud ? str(500) : { type: 'string', enum: urls.length ? urls : ['-'] } }), calc: obj({ expression: str(200) }), places: obj({ query: str(150), near: str(150) }), lyrics: obj({ artist: str(120), title: str(160) }), find: obj({ url: this.cloud || !src.length ? str(500) : { type: 'string', enum: src }, text: str(80) }),
         answer: obj({ reply: str(), sources: this.cloud ? { type: 'array', maxItems: 6, items: str(500) } : src.length ? { type: 'array', maxItems: 6, items: { type: 'string', enum: src } } : { type: 'array', maxItems: 0, items: { type: 'string' } } }) };
@@ -1168,7 +1175,7 @@ Rules:${this.files.length ? '\n- Questions about the attached files: answer from
         else if (lookup && !queries.size && !songs && !looked && !sums && !this.files.length && strikes < 2) bad = 'this is a factual question. Search first, then open a page.';
         else if (lookup && queries.size && !webRead() && !readable.length && known.size && strikes < 2) bad = 'open at least one of the results first and use what it says.';
         else if (lookup && webRead() && !sources.length && strikes < 2) bad = 'give the urls of the opened pages you used as sources.';
-        else if (madeUp.length && strikes < 2) bad = `these numbers are not in any result or page you read: ${madeUp.slice(0, 6).join(', ')}. Use only numbers from the sources, or look them up.`;
+        else if (strict && madeUp.length && strikes < 2) bad = `these numbers are not in any result or page you read: ${madeUp.slice(0, 6).join(', ')}. Use only numbers from the sources, or look them up.`;
         // Elke bewering moet terug te vinden zijn: een controleur citeert de bron, de app checkt het citaat.
         let wrong = [];
         if (!bad && lookup && opened.size) { wrong = await this.checkClaims(reply, pages); if (wrong.length && strikes < 3) bad = `these claims are not supported by the pages you read: ${wrong.map(w => '"' + w + '"').join('; ')}. Use find to look them up in the page and correct them, or leave them out.`; }
@@ -1181,15 +1188,23 @@ Rules:${this.files.length ? '\n- Questions about the attached files: answer from
             return this.emit({ t: 'end', ok: true, text: this.outcome, doubts: ['Niet onderbouwd door de bronnen'] });
           }
           else if (lookup && !opened.size) warn = 'Niet opgezocht: dit antwoord komt uit het geheugen van het model en kan fout zijn.';
-          else if (madeUp.length) warn = `Let op: deze getallen staan niet in de bronnen: ${madeUp.slice(0, 6).join(', ')}.`;
+          else if (strict && madeUp.length) warn = `Let op: deze getallen staan niet in de bronnen: ${madeUp.slice(0, 6).join(', ')}.`;
+          // Gewone stand: alleen een regel in het verloop, geen waarschuwing onder het antwoord.
+          else if (madeUp.length && webRead()) this.note('tool', `Uit eigen kennis van het model, niet uit de gelezen pagina's: ${madeUp.slice(0, 6).join(', ')}.`);
           if (warn) this.note('warn', warn);
           this.outcome = reply + (sources.length ? '\n\nBronnen:\n' + sources.map(u => `- ${opened.get(u)}: ${u}`).join('\n') : '');
           return this.emit({ t: 'end', ok: true, text: this.outcome, doubts: warn ? [warn] : [] });
         }
         this.note('bad', clip(result, 600));
       }
-      messages.push({ role: 'assistant', content: clip(JSON.stringify(act) || '', 1500) }, { role: 'user', content: (step >= 8 ? 'Answer now. ' : '') + 'RESULT: ' + result });
+      messages.push({ role: 'assistant', content: clip(JSON.stringify(act) || '', 1500) }, { role: 'user', content: (step >= steps - 4 ? 'Answer now. ' : '') + 'RESULT: ' + result });
       while (messages.reduce((n, m) => n + m.content.length, 0) > (this.cloud ? 30000 : (NUM_CTX - 2800) * 3) && messages.length > base + 2) messages.splice(base, 2);
+    }
+    // Niet streng: dan toch een gewoon antwoord, zonder gereedschap.
+    if (!strict) {
+      const a = await this.llm('Assistent', [{ role: 'system', content: `You are a helpful assistant. Today is ${today}. Answer the question in the language of the user, from the information in the conversation and your own knowledge. Reply with ONE JSON object: {"answer": "..."}` }, { role: 'user', content: this.request + given + (evidence.length > this.request.length + 20 ? '\n\nINFORMATION FOUND:\n' + web.relevant(evidence, this.request, budget) : '') }], obj({ answer: str() }), { temp: 0.4, max: this.cloud ? 4096 : 2500 });
+      if (a?.answer?.trim()) { this.outcome = a.answer.trim(); return this.emit({ t: 'end', ok: true, text: this.outcome, doubts: [] }); }
+      this.outcome = 'Het model gaf geen bruikbaar antwoord. Probeer het opnieuw.'; return this.emit({ t: 'end', ok: false, text: this.outcome });
     }
     this.outcome = 'Het lukte niet om een antwoord te vinden dat ik met bronnen kan onderbouwen.' + (opened.size ? '\n\nWel gelezen:\n' + [...opened].map(([u, ti]) => `- ${ti}: ${u}`).join('\n') : '');
     this.emit({ t: 'end', ok: true, text: this.outcome, doubts: ['Geen onderbouwd antwoord gevonden'] });
